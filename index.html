@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Ilha FPS</title>
-<meta name="claude:search" content="Jogo de tiro em primeira pessoa em um deserto low-poly, com campanha, modo zumbi e modo ondas, dois mapas e cinco armas, com controle Bluetooth, toque ou teclado.">
+<meta name="claude:search" content="Jogo de tiro em primeira pessoa em um deserto low-poly, com campanha, modo zumbi e modo ondas, três cenários e cinco armas, com controle Bluetooth, toque ou teclado.">
 <style>
 :root{color-scheme:dark}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -241,7 +241,41 @@ function buildVila(){
   ground=[groundGun('shotgun',-16,-20),groundGun('smg',19,16),groundGun('sniper',0,-40)];
 }
 
+// ----- base na neve -----
+function pine(x,z,k){
+  cyl(.18,.28,1.4,0x4a3526,x,1.7,z,world,5);
+  for(const [y,rad] of [[2.7,1.5],[3.6,1.15],[4.4,.8]]){const m=new THREE.Mesh(new THREE.ConeGeometry(rad*k,1.3,6),lam(0x2f4f44));m.position.set(x,y,z);world.add(m)}
+  const t=new THREE.Mesh(new THREE.ConeGeometry(.45*k,.55,6),lam(0xf4f8fc));t.position.set(x,5.05,z);world.add(t);
+  solids.push({x,z,r:.4,top:5});
+}
+function buildNeve(){
+  box(124,1,124,0xe6edf3,0,.5,0);
+  // heliponto
+  cyl(7,7,.04,0x59616b,0,1.02,-18,world,20);for(const x of [-2,2])box(.6,.04,5,0xf2c12e,x,1.06,-18);box(4,.04,.6,0xf2c12e,0,1.06,-18);
+  // galpões
+  for(const [x,z] of [[-22,-6],[22,-6],[-20,24],[20,24]]){house(x,z,0x6d7a80);box(10.4,.18,3,0xf4f8fc,x,4.3,z-3.2)}
+  // contêineres
+  for(const [x,z,turn,c] of [[-8,-2,0,0x8a3b2a],[9,2,1,0x2f5f8a],[-13,14,1,0x6b7a3a],[13,13,0,0x8a6a2a],[-30,-28,1,0x2f5f8a],[30,-28,0,0x8a3b2a],[0,30,1,0x6b7a3a]]){
+    const w=turn?6:2.4,d=turn?2.4:6;solidBox(x,z,w,d,2.5,c);box(w+.1,.15,d+.1,0xf4f8fc,x,3.6,z);
+  }
+  // torre do radar
+  solidBox(0,-40,4,4,8,0x8b949c);cyl(.15,.15,3,0x333333,0,10.5,-40);{const m=new THREE.Mesh(new THREE.SphereGeometry(2,10,5,0,6.3,0,1.2),lam(0xdfe5ea));m.position.set(0,13,-40);m.rotation.x=2.4;world.add(m)}
+  // cerca e montanhas
+  for(const v of [-58,58]){solidBox(v,0,1,117,2.4,0x59616b);solidBox(0,v,117,1,2.4,0x59616b)}
+  for(let i=0;i<14;i++){const a=i/14*Math.PI*2,h=20+(i*7)%13,m=new THREE.Mesh(new THREE.ConeGeometry(18,h,5),lam(0x9aa8b8));m.position.set(Math.cos(a)*84,h/2,Math.sin(a)*84);world.add(m);
+    const t=new THREE.Mesh(new THREE.ConeGeometry(6.3,h*.35,5),lam(0xf4f8fc));t.position.set(m.position.x,h*.83,m.position.z);world.add(t)}
+  let k=31;const rn=()=>(k=(k*16807)%2147483647)/2147483647;
+  for(let i=0;i<34;i++){const a=rn()*6.283,d=34+rn()*20;pine(Math.cos(a)*d,Math.sin(a)*d,.8+rn()*.4)}
+  for(let i=0;i<40;i++){const x=rn()*104-52,z=rn()*104-52,e=.6+rn();const m=new THREE.Mesh(new THREE.SphereGeometry(e,6,4),lam(0xf4f8fc));m.scale.y=.25;m.position.set(x,1,z);world.add(m)}
+  covers=[[-4,-10],[5,-10],[-9,-20],[9,-20],[0,8],[-16,3],[16,3],[0,19]].map(([x,z])=>crate(x,z,0x5a6a4a));
+  barrels=[[6,-4],[-6,6],[15,-14],[-15,-14],[10,20],[-27,8],[27,10],[0,-31]].map(([x,z])=>barrel(x,z));
+  pickups=[[-22,-6,'vida'],[22,-6,'bala'],[-20,24,'bala'],[20,24,'vida'],[0,-36,'bala'],[-34,34,'vida']].map(a=>item(...a));
+  ground=[groundGun('shotgun',-20,-7),groundGun('smg',20,23),groundGun('sniper',3,-36)];
+}
+
 const MAPS={
+  neve:{name:'Base na neve',build:buildNeve,h:()=>1,sky:0xc4d3e0,lim:57,spawn:[30,52],
+    stations:[[-5,3],[5,-4],[17,-14],[-17,-14],[0,14],[0,-30],[-12,8],[12,8]]},
   desert:{name:'Deserto',build:buildDesert,h:duneHeight,sky:0xf0c999,lim:74,spawn:[38,58],
     stations:[[-3,-3],[-16,-18],[14,-14],[-14,15],[0,19],[19,5],[-12,6],[10,-20]]},
   vila:{name:'Vila em ruínas',build:buildVila,h:()=>1,sky:0xa7b4bd,lim:55,spawn:[30,54],
@@ -307,6 +341,16 @@ function restore(){
     if(c.hp<=0)solids.push(c);
     c.hp=c.barrel?1:8;c.m.visible=true;c.m.scale.setScalar(1);
   }
+}
+
+const flakes=(()=>{const n=600,a=new Float32Array(n*3);for(let i=0;i<n*3;i++)a[i]=Math.random()*(i%3===1?14:40)-(i%3===1?0:20);
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(a,3));
+  const p=new THREE.Points(g,new THREE.PointsMaterial({color:0xffffff,size:.09}));p.visible=false;p.frustumCulled=false;scene.add(p);return p})();
+function snow(dt){
+  flakes.visible=map===MAPS.neve;if(!flakes.visible)return;
+  const a=flakes.geometry.attributes.position.array;
+  for(let i=0;i<a.length;i+=3){a[i+1]-=dt*(1.6+(i%7)*.12);if(a[i+1]<0)a[i+1]+=14}
+  flakes.geometry.attributes.position.needsUpdate=true;flakes.position.set(camera.position.x,0,camera.position.z);
 }
 
 const MAX=16;
@@ -464,7 +508,7 @@ function heli(g,wreck){
   if(wreck){g.rotation.z=.25;rotor.rotation.z=-.3;box(1,.3,2,0x333333,3,.2,1,g)}
 }
 const wreck=prop(6,48,g=>heli(g,true)),rescue=prop(0,-18,g=>heli(g,false));
-const RADIO={x:-38,z:-30},DEPOT={x:40,z:-34};
+const RADIO={x:-38,z:-30},DEPOT={x:38,z:2};
 const radio=prop(RADIO.x,RADIO.z,g=>{
   box(1.2,.8,.8,0x6b4a2a,0,.4,0,g);box(.6,.4,.4,0x2f4a2f,0,1,0,g);box(.05,1,.05,0x111111,.2,1.6,0,g);box(.1,.1,.1,0x40ff60,-.15,1.1,.22,g);
   for(const x of [-4,4]){const t=new THREE.Mesh(new THREE.ConeGeometry(2,2.4,4),lam(0x6b6a45));t.position.set(x,1.2,-1);g.add(t)}
@@ -518,19 +562,19 @@ function spawn(type,cx,cz,rmin,rmax,hp,alert=true){
 }
 
 const STORY=[
-  ['Missão 1 · Queda','Seu helicóptero caiu no deserto, dominado por uma milícia. Sem rádio, ninguém sabe que você está vivo. Recupere o rádio no acampamento deles.'],
-  ['Missão 2 · Fogo no depósito','O comando respondeu: o resgate só pousa se a milícia ficar sem combustível para os veículos. Arme uma carga no depósito e afaste-se.'],
-  ['Missão 3 · Resgate','A explosão chamou todo mundo. Segure as ruínas até o helicóptero chegar e embarque.']
+  ['Missão 1 · Deserto','Seu helicóptero caiu no deserto, dominado por uma milícia. Sem rádio, ninguém sabe que você está vivo. Recupere o rádio no acampamento deles.'],
+  ['Missão 2 · Vila em ruínas','O comando respondeu: o resgate só voa se a milícia ficar sem combustível. O depósito fica numa vila abandonada. Arme uma carga e afaste-se.'],
+  ['Missão 3 · Base na neve','A explosão fechou o céu do vale com fumaça. O único ponto de pouso é uma base antiga na montanha. Segure o heliponto até o resgate chegar.']
 ];
 function startMission(){
-  mode='camp';useMap('desert');
+  mode='camp';useMap(['desert','vila','neve'][mission]);
   if(mission===0){base(6,40,RADIO.x,RADIO.z);wreck.visible=radio.visible=true;for(let i=0;i<6;i++)spawn('gun',RADIO.x,RADIO.z,3,10,3,false)}
   else if(mission===1){
-    base(RADIO.x+8,RADIO.z+8,DEPOT.x,DEPOT.z);depot.visible=radio.visible=true;give('shotgun',false);
+    base(-40,2,DEPOT.x,DEPOT.z);depot.visible=true;depot.position.y=height(DEPOT.x,DEPOT.z);give('shotgun',false);
     for(let i=0;i<6;i++)spawn('gun',DEPOT.x,DEPOT.z,4,11,3,false);
     for(let i=0;i<3;i++)spawn('runner',DEPOT.x,DEPOT.z,6,12,2,false);
-  }else{base(0,3,0,-18);give('shotgun',false);give('smg',false);timer=90;spawnT=2}
-  if(mission<2)ground.forEach(g=>{g.taken=true;g.m.visible=false});
+  }else{base(0,3,0,-18);rescue.position.y=height(0,-18);give('shotgun',false);give('smg',false);timer=90;spawnT=2}
+  ground.forEach(g=>{g.taken=true;g.m.visible=false});
   say(STORY[mission][0],3);
 }
 function briefing(){
@@ -640,7 +684,7 @@ function show(id='sMain'){
   $('play').textContent=home?(ck?.wave>1?`Modo ondas · onda ${ck.wave}`:'Modo ondas'):over?'Tentar de novo':'Continuar';
   $('fresh').hidden=!(home&&ck?.wave>1);$('quit').hidden=home;$('camp').hidden=$('zombie').hidden=$('oMap').hidden=!home;
   $('oMap').textContent=`Mapa: ${MAPS[opt.map].name}`;$('oAim').textContent=`Assistência de mira: ${opt.aim?'ligada':'desligada'}`;
-  $('camp').textContent=mission?`Campanha · missão ${mission+1}`:'Campanha';$('restart').hidden=!mission;
+  $('camp').textContent=mission?`Campanha · missão ${mission+1} de 3`:'Campanha';$('restart').hidden=!mission;
   $('sub').textContent=id==='sCtrl'?'Controles':id==='sOpt'?'Opções':home?(best||zbest?`Recordes: onda ${best} · rodada ${zbest}`:'Sobreviva'):over?$('msg').textContent:'Jogo pausado';
   $('oSens').textContent=`Sensibilidade da mira: ${Math.round(opt.sens*100)}%`;
   $('oSound').textContent=`Som: ${opt.sound?'ligado':'desligado'}`;
@@ -937,12 +981,12 @@ function boot(saved){
     else{
       menuPad(pad);
       // na tela inicial a câmera gira em volta das ruínas
-      if(home){const t=now/14000,up=opt.map==='vila'&&mode==='waves'?18:11;camera.position.set(Math.sin(t)*26,height(0,0)+up,Math.cos(t)*26);camera.lookAt(0,height(0,0)+1,0)}
+      if(home){const t=now/14000,up=map===MAPS.desert?11:18;camera.position.set(Math.sin(t)*26,height(0,0)+up,Math.cos(t)*26);camera.lookAt(0,height(0,0)+1,0)}
       else{camera.position.set(P.x,P.y+eye,P.z);camera.rotation.set(P.pitch,P.yaw,0)}
       gun.visible=!home;
     }
     if(running)gun.visible=true;
-    hud();renderer.render(scene,camera);
+    snow(dt);hud();renderer.render(scene,camera);
   });
 }
 window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data??{});
