@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Ilha FPS</title>
-<meta name="claude:search" content="Jogo de tiro em primeira pessoa em um deserto low-poly com ruínas e oásis. O jogador sobrevive a ondas de inimigos cada vez maiores e bate o próprio recorde, com controle Bluetooth, toque ou teclado.">
+<meta name="claude:search" content="Jogo de tiro em primeira pessoa em um deserto low-poly, com campanha de três missões, modo zumbi e modo ondas, com controle Bluetooth, toque ou teclado.">
 <style>
 :root{color-scheme:dark}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -63,22 +63,30 @@ body.inhome #pad{visibility:visible}
 <button class="tb" id="bCrouch" style="right:192px;bottom:24px">AGACH.</button>
 <button class="tb" id="bReload" style="right:32px;bottom:170px">RECAR.</button>
 <button class="tb" id="bSwap" style="right:192px;bottom:102px" hidden>TROCAR</button>
+<button class="tb" id="bUse" style="right:116px;bottom:192px" hidden>USAR</button>
 <button class="tb" id="bPause" style="right:12px;top:34px;width:44px;height:44px">❚❚</button>
 <div id="menu">
   <h1 id="title">ILHA<span>FPS</span></h1>
   <p id="sub"></p>
   <section id="sMain">
     <button id="play">Modo ondas</button>
-    <button id="camp" disabled>Campanha · em breve</button>
+    <button id="camp">Campanha</button>
+    <button id="zombie">Modo zumbi</button>
     <button data-go="sCtrl">Controles</button>
     <button data-go="sOpt">Opções</button>
     <button id="fresh" hidden>Recomeçar do início</button>
     <button id="quit" hidden>Menu principal</button>
   </section>
+  <section id="sBrief" hidden>
+    <p id="brief"></p>
+    <button id="go">Começar</button>
+    <button id="restart" hidden>Recomeçar a campanha</button>
+    <button data-go="sMain">Voltar</button>
+  </section>
   <section id="sCtrl" hidden>
-  <p><b>Controle:</b> analógicos andam e olham · R2 atira · L2 mira · ✕/A pula · ○/B agacha · ▢/X recarrega · △/Y troca de arma · L1 ou L3 corre · Options pausa</p>
+  <p><b>Controle:</b> analógicos andam e olham · R2 atira · L2 mira · ✕/A pula · ○/B agacha · ▢/X recarrega · △/Y troca de arma · perto de um objeto, ▢/X usa · L1 ou L3 corre · Options pausa</p>
   <p class="only-touch"><b>Na tela:</b> arraste à esquerda para andar (até o fim para correr) e à direita para olhar. Dá para arrastar em cima do botão TIRO para mirar enquanto atira.</p>
-  <p class="only-desk"><b>Teclado e mouse:</b> WASD anda · mouse olha · clique atira · botão direito mira · Espaço pula · C agacha · R recarrega · Q troca · Shift corre · Esc pausa</p>
+  <p class="only-desk"><b>Teclado e mouse:</b> WASD anda · mouse olha · clique atira · botão direito mira · Espaço pula · C agacha · R recarrega · Q troca · E usa · Shift corre · Esc pausa</p>
     <button data-go="sMain">Voltar</button>
   </section>
   <section id="sOpt" hidden>
@@ -99,7 +107,7 @@ scene.background=new THREE.Color(0xf0c999);
 scene.fog=new THREE.Fog(0xf0c999,55,170);
 const camera=new THREE.PerspectiveCamera(75,1,.05,400);
 camera.rotation.order='YXZ';
-scene.add(camera,new THREE.HemisphereLight(0xfff0d8,0x8a5a30,1.5));
+const hemi=new THREE.HemisphereLight(0xfff0d8,0x8a5a30,1.5);scene.add(camera,hemi);
 const sun=new THREE.DirectionalLight(0xfff0d0,1.6);sun.position.set(40,80,20);scene.add(sun);
 function resize(){renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()}
 addEventListener('resize',resize);resize();
@@ -171,6 +179,7 @@ function soldier(camp,dx,dz,shirt,cover){
   const g=new THREE.Group();
   box(.7,.9,.45,shirt,0,1.05,0,g);box(.42,.42,.42,0xd9a37a,0,1.75,0,g);
   box(.25,.6,.3,0x2a2f3a,-.18,.3,0,g);box(.25,.6,.3,0x2a2f3a,.18,.3,0,g);box(.12,.12,.9,0x151515,.3,1.15,.4,g);
+  box(.16,.16,.65,shirt,-.44,1.32,.24,g);box(.16,.16,.65,shirt,.44,1.32,.24,g);box(.5,.2,.5,0x4b5236,0,2.02,0,g);
   scene.add(g);
   return {g,camp,cover,home:{x:camp.x+dx,z:camp.z+dz}};
 }
@@ -209,7 +218,7 @@ function explode(b){
   noise(.7,.4,500);beep(70,.6,'sawtooth',.2);
   const near=o=>Math.hypot(o.x-b.x,o.z-b.z);
   shake=Math.max(shake,Math.max(0,1-near(P)/25));
-  for(const e of enemies)if(e.hp>0&&near(e)<5.5){e.hp-=6;if(e.hp<=0)e.g.visible=false}
+  for(const e of enemies)if(e.hp>0&&near(e)<5.5){e.hp-=6;e.alert=true;if(e.hp<=0){e.g.visible=false;P.pts+=60}}
   if(near(P)<4.5){P.hp-=Math.round(35*(1-near(P)/6));$('hurt').style.opacity=1;setTimeout(()=>$('hurt').style.opacity=0,220)}
   for(const c of covers)if(near(c)<4.5)breakCrate(c,8);
   for(const o of barrels)if(o.hp>0&&near(o)<5.5)setTimeout(()=>{if(running)explode(o)},120);
@@ -270,10 +279,8 @@ try{ck=JSON.parse(localStorage.getItem('duna-ck'));best=+localStorage.getItem('d
 function setCk(v){ck=v;try{v?localStorage.setItem('duna-ck',JSON.stringify(v)):localStorage.removeItem('duna-ck')}catch{}}
 const say=(t,s=2)=>{$('msg').textContent=t;msgT=s};
 function reset(saved){
-  P={x:0,z:3,y:height(0,3),vy:0,yaw:0,pitch:0,hp:100,mag:12,res:72,gun:0,has:!!saved?.has,sm:6,sr:24,cool:0,rel:0,kick:0};
+  mode='waves';base(0,3,0,-1);P.res=72;P.has=!!saved?.has;P.yaw=0;
   if(saved){P.res=saved.res;P.sr=saved.sr}
-  pickups.forEach(p=>{p.wait=0;p.m.visible=true});
-  over=false;crouch=false;eye=1.65;
   startWave(saved?.wave||1);
 }
 function startWave(n){
@@ -281,6 +288,8 @@ function startWave(n){
   setCk({wave:n,has:P.has,res:Math.max(P.res,48),sr:Math.max(P.sr,18)});
   const count=Math.min(3+2*n,MAX);
   enemies.forEach((e,i)=>{
+    const k=e.g.children;e.type='gun';e.alert=true;k[4].visible=k[7].visible=true;const shirt=i%3?0x2f3f6b:0x7a2430;
+    [0,5,6].forEach(j=>k[j].material.color.set(shirt));k[1].material.color.set(0xd9a37a);
     e.cover=e.base;e.hp=i<count?(n>6?4:3):0;e.g.visible=e.hp>0;e.g.scale.y=1;e.peek=false;e.t=Math.random()*2;e.cool=1.5+Math.random();
     if(!e.hp)return;
     for(let k=0;k<60;k++){
@@ -293,7 +302,7 @@ function startWave(n){
 }
 
 // entrada
-const keys={},touch={mx:0,my:0,lx:0,ly:0,fire:false,jump:false,reload:false,crouch:false,swap:false,aim:false,run:false};
+const keys={},touch={mx:0,my:0,lx:0,ly:0,fire:false,jump:false,reload:false,crouch:false,swap:false,aim:false,run:false,use:false};
 let prevSwap=false;
 let crouch=false,prevCrouch=false,eye=1.65;
 const cv=renderer.domElement,fine=matchMedia('(pointer:fine)').matches;
@@ -332,7 +341,7 @@ function lift(e){
   const f=fingers.get(e.pointerId);if(f?.left){touch.mx=touch.my=0;touch.run=false;stick(null)}fingers.delete(e.pointerId);
 }
 addEventListener('pointerup',lift);addEventListener('pointercancel',lift);
-for(const [id,k] of [['bFire','fire'],['bJump','jump'],['bReload','reload'],['bCrouch','crouch'],['bSwap','swap']]){
+for(const [id,k] of [['bFire','fire'],['bJump','jump'],['bReload','reload'],['bCrouch','crouch'],['bSwap','swap'],['bUse','use']]){
   const b=$(id);
   b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);touch[k]=true;if(k==='fire')fingers.set(e.pointerId,{x:e.clientX,y:e.clientY})});
   for(const ev of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,e=>{touch[k]=false;fingers.delete(e.pointerId)});
@@ -352,16 +361,187 @@ const dz=v=>Math.abs(v)<.15?0:(v-Math.sign(v)*.15)/.85;
 function release(){
   fingers.clear();stick(null);for(const k in touch)touch[k]=typeof touch[k]==='number'?0:false;$('bAim').classList.remove('on');
 }
+// ===== modos: ondas, campanha e zumbi =====
+let mode='waves',mission=0,phase=0,timer=0,hold=0,spawnT=0,left=0,zround=1,zbest=0,prevUse=false,nearUse=null,goalPos=null,shirtN=0;
+try{mission=+localStorage.getItem('duna-camp')||0;zbest=+localStorage.getItem('duna-zbest')||0}catch{}
+const save=(k,v)=>{try{localStorage.setItem(k,v)}catch{}};
+
+function label(text,color){
+  const c=document.createElement('canvas');c.width=512;c.height=96;const g=c.getContext('2d');
+  g.font='700 44px system-ui';g.textAlign='center';g.textBaseline='middle';g.lineWidth=9;g.strokeStyle='#000';g.strokeText(text,256,48);g.fillStyle=color;g.fillText(text,256,48);
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthWrite:false}));sp.scale.set(2.6,.49,1);return sp;
+}
+function prop(x,z,build){const g=new THREE.Group();g.position.set(x,height(x,z),z);build(g);scene.add(g);g.visible=false;return g}
+function heli(g,wreck){
+  box(2.2,1.6,4,0x4d5a3a,0,1.2,0,g);box(1.6,1.1,1.2,0x223a4a,0,1.2,2.4,g);box(.5,.5,3.6,0x4d5a3a,0,1.5,-3.6,g);box(.15,1.3,.6,0x4d5a3a,0,2.1,-5.2,g);
+  const rotor=box(8,.08,.4,0x222222,0,2.3,0,g);g.userData.rotor=rotor;
+  if(wreck){g.rotation.z=.25;rotor.rotation.z=-.3;box(1,.3,2,0x333333,3,.2,1,g)}
+}
+const wreck=prop(6,48,g=>heli(g,true)),rescue=prop(0,-18,g=>heli(g,false));
+const RADIO={x:-38,z:-30},DEPOT={x:40,z:-34};
+const radio=prop(RADIO.x,RADIO.z,g=>{
+  box(1.2,.8,.8,0x6b4a2a,0,.4,0,g);box(.6,.4,.4,0x2f4a2f,0,1,0,g);box(.05,1,.05,0x111111,.2,1.6,0,g);box(.1,.1,.1,0x40ff60,-.15,1.1,.22,g);
+  for(const x of [-4,4]){const t=new THREE.Mesh(new THREE.ConeGeometry(2,2.4,4),lam(0x6b6a45));t.position.set(x,1.2,-1);g.add(t)}
+  const l=label('Rádio','#7dff8a');l.position.y=2.9;g.add(l);
+});
+const depot=prop(DEPOT.x,DEPOT.z,g=>{
+  for(const x of [-3,0,3]){const t=new THREE.Mesh(new THREE.CylinderGeometry(1.2,1.2,3,10),lam(0x8d9096));t.position.set(x,1.5,-2.5);g.add(t);box(2.5,.3,2.5,0xc0281c,x,2.2,-2.5,g)}
+  const l=label('Depósito','#ffb050');l.position.y=4;g.add(l);
+});
+const stations=[
+  [-3,-3,'Munição',500,'ammo',0x8f7a2a],[-16,-18,'Espingarda',1500,'sg',0x7a4a24],[14,-14,'Blindagem',2500,'armor',0x9a2a2a],
+  [-14,15,'Mãos rápidas',2000,'fast',0x2a7a4a],[0,19,'Caixa surpresa',950,'box',0x5a2a8a],[19,5,'Bancada: dano x2',3000,'dmg',0x2a5a9a]
+].map(([x,z,name,cost,id,color])=>({x,z,name,cost,id,g:prop(x,z,g=>{box(1.1,1.1,.7,color,0,.55,0,g);const l=label(`${name} · ${cost}`,'#fff');l.position.y=2.5;g.add(l)})}));
+
+function night(on){
+  const c=on?0x1b2338:0xf0c999;scene.background.set(c);scene.fog.color.set(c);scene.fog.near=on?25:55;scene.fog.far=on?90:170;
+  hemi.intensity=on?.9:1.5;sun.intensity=on?.5:1.6;
+}
+function base(x,z,lx=0,lz=0){
+  P={x,z,y:height(x,z),vy:0,yaw:Math.atan2(-(lx-x),-(lz-z)),pitch:0,hp:100,max:100,mag:12,res:96,gun:0,has:false,sm:6,sr:24,cool:0,rel:0,kick:0,dmg:1,fast:1,pts:0};
+  over=false;crouch=false;eye=1.65;pause2=0;hold=0;timer=0;phase=0;restore();
+  pickups.forEach(p=>{p.wait=0;p.m.visible=true});
+  enemies.forEach(e=>{e.hp=0;e.g.visible=false});
+  [wreck,rescue,radio,depot,...stations.map(t=>t.g)].forEach(g=>g.visible=false);
+  night(false);
+}
+// type: 'gun' atira, 'runner' corre para cima, 'zombie' também, mais lento
+function spawn(type,cx,cz,rmin,rmax,hp,alert=true){
+  const e=enemies.find(o=>o.hp<=0);if(!e)return;
+  for(let k=0;k<80;k++){
+    const a=Math.random()*Math.PI*2,d=rmin+Math.random()*(rmax-rmin);e.x=cx+Math.cos(a)*d;e.z=cz+Math.sin(a)*d;
+    if(!blocked(e.x,e.z)&&Math.hypot(e.x-P.x,e.z-P.z)>12)break;
+  }
+  Object.assign(e,{type,hp,alert,cover:type==='gun'&&mode==='waves'?e.base:null,peek:false,t:Math.random()*2,cool:1.5+Math.random()});
+  const k=e.g.children,z=type==='zombie',shirt=z?0x4a5a42:type==='runner'?0xc2601d:shirtN++%2?0x2f3f6b:0x7a2430;
+  k[0].material.color.set(shirt);k[5].material.color.set(z?0x8fae6a:shirt);k[6].material.color.set(z?0x8fae6a:shirt);
+  k[1].material.color.set(z?0x8fae6a:0xd9a37a);k[4].visible=type==='gun';k[7].visible=!z;
+  e.g.visible=true;e.g.scale.y=1;e.g.position.set(e.x,height(e.x,e.z),e.z);
+}
+
+const STORY=[
+  ['Missão 1 · Queda','Seu helicóptero caiu no deserto, dominado por uma milícia. Sem rádio, ninguém sabe que você está vivo. Recupere o rádio no acampamento deles.'],
+  ['Missão 2 · Fogo no depósito','O comando respondeu: o resgate só pousa se a milícia ficar sem combustível para os veículos. Arme uma carga no depósito e afaste-se.'],
+  ['Missão 3 · Resgate','A explosão chamou todo mundo. Segure as ruínas até o helicóptero chegar e embarque.']
+];
+function startMission(){
+  mode='camp';
+  if(mission===0){base(6,40,RADIO.x,RADIO.z);wreck.visible=radio.visible=true;for(let i=0;i<6;i++)spawn('gun',RADIO.x,RADIO.z,3,10,3,false)}
+  else if(mission===1){
+    base(RADIO.x+8,RADIO.z+8,DEPOT.x,DEPOT.z);depot.visible=radio.visible=true;P.has=true;
+    for(let i=0;i<6;i++)spawn('gun',DEPOT.x,DEPOT.z,4,11,3,false);
+    for(let i=0;i<3;i++)spawn('runner',DEPOT.x,DEPOT.z,6,12,2,false);
+  }else{base(0,3,0,-18);P.has=true;timer=90;spawnT=2}
+  say(STORY[mission][0],3);
+}
+function briefing(){
+  $('brief').textContent=STORY[mission][1];show('sBrief');$('sub').textContent=STORY[mission][0];
+}
+function missionDone(){
+  running=false;release();document.exitPointerLock?.();$('menu').style.display='flex';home=true;$('msg').textContent='';
+  if(mission<2){mission++;save('duna-camp',mission);startMission();briefing();$('msg').textContent=''}
+  else{mission=0;save('duna-camp',0);backHome();$('sub').textContent='Resgate concluído. Você venceu a campanha Duna!'}
+}
+function backHome(){home=true;over=false;mode='waves';night(false);[wreck,rescue,radio,depot,...stations.map(t=>t.g)].forEach(g=>g.visible=false);reset(ck);$('msg').textContent='';show()}
+
+function startZombie(){
+  mode='zombie';base(0,3,0,19);night(true);stations.forEach(t=>t.g.visible=true);P.res=48;P.pts=500;zRound(1);
+}
+function zRound(n){zround=n;left=4+3*n;spawnT=3;pause2=0;say(`Rodada ${n}`,3)}
+function buy(t){
+  if(P.pts<t.cost){say('Pontos insuficientes',1.2);return}
+  const no=t.id==='sg'&&P.has||t.id==='armor'&&P.max>100||t.id==='fast'&&P.fast<1||t.id==='dmg'&&P.dmg>1;
+  if(no){say('Você já tem',1.2);return}
+  P.pts-=t.cost;beep(700,.25,'sine',.1);
+  if(t.id==='ammo'){P.res+=60;if(P.has)P.sr+=18;say('Munição',1.5)}
+  if(t.id==='sg'){P.has=true;P.gun=1;say('Espingarda',1.5)}
+  if(t.id==='armor'){P.max=P.hp=200;say('Blindagem: 200 de vida',2)}
+  if(t.id==='fast'){P.fast=.55;say('Recarga mais rápida',2)}
+  if(t.id==='dmg'){P.dmg=2;say('Dano em dobro',2)}
+  if(t.id==='box'){
+    const k=Math.floor(Math.random()*4);
+    if(k===0&&!P.has){P.has=true;P.gun=1;say('Caixa: espingarda!',2)}
+    else if(k===1){P.hp=P.max;say('Caixa: vida cheia',2)}
+    else if(k===2){P.pts+=1900;say('Caixa: 1900 pontos!',2)}
+    else{P.res+=90;P.sr+=24;say('Caixa: muita munição',2)}
+  }
+}
+// ação disponível onde o jogador está
+function usable(){
+  const d=o=>Math.hypot(o.x-P.x,o.z-P.z);
+  if(mode==='zombie'){const t=stations.find(o=>d(o)<2.4);return t&&{text:`${t.name} (${t.cost})`,buy:t}}
+  if(mode!=='camp')return null;
+  if(mission===0&&d(RADIO)<3)return{text:'Segure para pegar o rádio',time:1.5};
+  if(mission===1&&phase===0&&d(DEPOT)<4)return{text:'Segure para armar a carga',time:2};
+  if(mission===2&&phase===1&&d({x:0,z:-18})<5)return{text:'Segure para embarcar',time:1};
+  return null;
+}
+function useDone(){
+  if(mission===1){phase=1;timer=6;say('Carga armada. Afaste-se!',3);beep(900,.4,'square',.1)}
+  else missionDone();
+}
+function modeStep(dt,held){
+  const alive=enemies.filter(e=>e.hp>0).length;
+  if(nearUse?.buy){if(held&&!prevUse)buy(nearUse.buy)}
+  else if(nearUse&&held){if((hold+=dt)>=nearUse.time){hold=0;useDone();if(!running)return}}
+  else hold=0;
+  prevUse=held;
+  if(mode==='zombie'){
+    if(left>0&&(spawnT-=dt)<=0&&alive<Math.min(5+zround*2,MAX)){spawn('zombie',P.x,P.z,18,32,2+Math.floor(zround*.8));left--;spawnT=Math.max(.4,2-zround*.15)}
+    else if(left<=0&&alive===0){
+      if(pause2<=0){pause2=7;if(zround>zbest){zbest=zround;save('duna-zbest',zbest)}say(`Rodada ${zround} vencida`,3)}
+      else if((pause2-=dt)<=0)zRound(zround+1);
+    }
+  }else if(mode==='camp'){
+    if(mission===0){goalPos=RADIO;if(phase===0&&Math.hypot(P.x-RADIO.x,P.z-RADIO.z)<18){phase=1;say('Eles vêm correndo!',2);for(let i=0;i<3;i++)spawn('runner',RADIO.x,RADIO.z,8,14,2)}}
+    if(mission===1){
+      goalPos=phase?null:DEPOT;
+      if(phase===1&&(timer-=dt)<=0){
+        phase=2;
+        for(let i=0;i<5;i++){const p=new THREE.Vector3(DEPOT.x+(i-2)*2,height(DEPOT.x,DEPOT.z)+2,DEPOT.z-2.5);burst(p,i%2?0xff8a1e:0xffd54a,18,18,5)}
+        noise(1.4,.6,400);shake=1.5;depot.visible=false;
+        for(const e of enemies)if(e.hp>0&&Math.hypot(e.x-DEPOT.x,e.z-DEPOT.z)<16){e.hp=0;e.g.visible=false}
+        if(Math.hypot(P.x-DEPOT.x,P.z-DEPOT.z)<11)P.hp-=60;
+        timer=3;
+      }else if(phase===2&&(timer-=dt)<=0&&P.hp>0){missionDone();return}
+    }
+    if(mission===2){
+      if(phase===0){
+        timer-=dt;goalPos=null;
+        if((spawnT-=dt)<=0&&alive<9){spawn(Math.random()<.3?'runner':'gun',0,0,30,48,2);spawnT=3}
+        if(timer<=0){phase=1;rescue.visible=true;say('O resgate chegou! Vá até o helicóptero.',4)}
+      }else{goalPos={x:0,z:-18};rescue.userData.rotor.rotation.y+=dt*18}
+    }
+  }
+}
+function goalText(){
+  const alive=enemies.filter(e=>e.hp>0);
+  let to=mode==='camp'?goalPos:null;
+  if(!to&&alive.length&&alive.length<=3&&(mode!=='zombie'||left<=0))to=alive.reduce((a,b)=>Math.hypot(a.x-P.x,a.z-P.z)<Math.hypot(b.x-P.x,b.z-P.z)?a:b);
+  let tip='';
+  if(to){
+    const rel=Math.atan2(-(to.x-P.x),-(to.z-P.z))-P.yaw,i=((Math.round(-rel/(Math.PI/4))%8)+8)%8;
+    tip=` · ${'↑↗→↘↓↙←↖'[i]} ${Math.round(Math.hypot(to.x-P.x,to.z-P.z))} m`;
+  }
+  if(mode==='zombie')return `Rodada ${zround} · Zumbis: ${alive.length+left} · ${P.pts} pontos${tip}`;
+  if(mode==='camp'){
+    const t=mission===0?'Recupere o rádio':mission===1?(phase===0?'Arme a carga no depósito':phase===1?`Afaste-se! ${Math.ceil(timer)}`:'Depósito destruído'):(phase===0?`Resgate em ${Math.ceil(timer)}s`:'Embarque no helicóptero');
+    return t+tip;
+  }
+  return pause2>0?`Próxima onda em ${Math.ceil(pause2)} · Recorde: ${best}`:`Onda ${wave} · Inimigos: ${alive.length} · Recorde: ${best}${tip}`;
+}
+
 // telas do menu: principal (home ou pausa), controles e opções
 let home=true;
-const screens=['sMain','sCtrl','sOpt'];
+const screens=['sMain','sBrief','sCtrl','sOpt'];
 const items=()=>[...$('menu').querySelectorAll('section:not([hidden]) button')].filter(b=>!b.hidden&&!b.disabled);
 function show(id='sMain'){
   screens.forEach(x=>$(x).hidden=x!==id);
   $('menu').classList.toggle('home',home);
-  $('play').textContent=home?(ck?.wave>1?`Modo ondas · onda ${ck.wave}`:'Modo ondas'):over?`Tentar a onda ${wave} de novo`:'Continuar';
-  $('fresh').hidden=!(home&&ck?.wave>1);$('quit').hidden=home;$('camp').hidden=!home;
-  $('sub').textContent=id==='sCtrl'?'Controles':id==='sOpt'?'Opções':home?(best?`Recorde: onda ${best}`:'Sobreviva no deserto'):over?$('msg').textContent:'Jogo pausado';
+  $('play').textContent=home?(ck?.wave>1?`Modo ondas · onda ${ck.wave}`:'Modo ondas'):over?'Tentar de novo':'Continuar';
+  $('fresh').hidden=!(home&&ck?.wave>1);$('quit').hidden=home;$('camp').hidden=$('zombie').hidden=!home;
+  $('camp').textContent=mission?`Campanha · missão ${mission+1}`:'Campanha';$('restart').hidden=!mission;
+  $('sub').textContent=id==='sCtrl'?'Controles':id==='sOpt'?'Opções':home?(best||zbest?`Recordes: onda ${best} · rodada ${zbest}`:'Sobreviva no deserto'):over?$('msg').textContent:'Jogo pausado';
   $('oSens').textContent=`Sensibilidade da mira: ${Math.round(opt.sens*100)}%`;
   $('oSound').textContent=`Som: ${opt.sound?'ligado':'desligado'}`;
   document.body.classList.toggle('inhome',home);
@@ -371,7 +551,11 @@ const saveOpt=()=>{try{localStorage.setItem('duna-opt',JSON.stringify(opt))}catc
 $('menu').querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>show(b.dataset.go));
 $('oSens').onclick=()=>{opt.sens=opt.sens>=1.5?.5:+(opt.sens+.25).toFixed(2);saveOpt();show('sOpt');$('oSens').focus()};
 $('oSound').onclick=()=>{opt.sound=!opt.sound;saveOpt();show('sOpt');$('oSound').focus()};
-$('quit').onclick=()=>{home=true;over=false;reset(ck);$('msg').textContent='';show()};
+$('quit').onclick=backHome;
+$('camp').onclick=()=>{startMission();$('msg').textContent='';briefing()};
+$('restart').onclick=()=>{mission=0;save('duna-camp',0);startMission();$('msg').textContent='';briefing()};
+$('go').onclick=()=>{say(STORY[mission][0],3);start()};
+$('zombie').onclick=()=>{startZombie();start()};
 function pause(){if(!running)return;running=false;home=false;release();document.exitPointerLock?.();$('menu').style.display='flex';show()}
 // navegação do menu pelo controle
 let padNav=0;
@@ -382,19 +566,19 @@ function menuPad(pad){
     const l=items(),i=l.indexOf(document.activeElement);
     if(now<3)l[(i+(now===1?-1:1)+l.length)%l.length]?.focus();
     else if(now===3)(l[i]||l[0])?.click();
-    else if($('sMain').hidden)show();
+    else if($('sMain').hidden){if(mode==='camp'&&home)backHome();else show()}
     else if(!home)start();
   }
   padNav=now;
 }
 function start(){
   ac??=new (window.AudioContext||window.webkitAudioContext)();ac.resume?.().catch(()=>{});
-  if(over)reset(ck);
+  if(over)mode==='camp'?startMission():mode==='zombie'?startZombie():reset(ck);
   home=false;document.body.classList.remove('inhome');document.activeElement?.blur();
   running=true;$('menu').style.display='none';
   if(fine&&!readPad())cv.requestPointerLock?.()?.catch?.(()=>{});
 }
-$('play').onclick=start;
+$('play').onclick=()=>{if(home&&mode!=='waves'){mode='waves';reset(ck)}start()};
 $('fresh').onclick=()=>{setCk(null);reset();show()};
 
 function blocked(x,z){
@@ -446,14 +630,15 @@ function shoot(ads){
       continue;
     }
     burst(point,0xb01818,4,4);
-    hit=true;e.hp-=shot?1:head?3:1;if(e.hp<=0)e.g.visible=false;
+    hit=true;e.alert=true;e.hp-=(shot?1:head?3:1)*P.dmg;P.pts+=10;
+    if(e.hp<=0){e.g.visible=false;P.pts+=head?100:60}
   }
   if(!hit)return;
   $('cross').classList.add('hit');setTimeout(()=>$('cross').classList.remove('hit'),110);beep(900,.07,'triangle');
 }
 function reload(){
   const shot=P.gun===1;
-  if(P.rel<=0&&(shot?P.sm<6&&P.sr>0:P.mag<12&&P.res>0)){P.rel=shot?2:1.3;beep(140,.2,'sawtooth')}
+  if(P.rel<=0&&(shot?P.sm<6&&P.sr>0:P.mag<12&&P.res>0)){P.rel=(shot?2:1.3)*P.fast;beep(140,.2,'sawtooth')}
 }
 
 function step(dt,pad){
@@ -488,9 +673,15 @@ function step(dt,pad){
   if(sw&&!prevSwap&&P.has){P.gun=1-P.gun;P.rel=0;P.cool=.3;say(P.gun?'Espingarda':'Rifle',1.2)}
   prevSwap=sw;
   $('bSwap').hidden=!P.has;$('bCrouch').classList.toggle('on',crouch);
-  rifle.visible=P.gun===0;sg.visible=P.gun===1;drop.visible=!P.has;drop.rotation.y+=dt*1.5;
-  if(!P.has&&Math.hypot(drop.position.x-P.x,drop.position.z-P.z)<1.6){P.has=true;P.gun=1;P.rel=0;beep(600,.2,'sine');say('Espingarda! Troque com △/Y, Q ou TROCAR.',4)}
-  if(b(2)||keys.KeyR||touch.reload)reload();
+  rifle.visible=P.gun===0;sg.visible=P.gun===1;drop.visible=!P.has&&mode==='waves';drop.rotation.y+=dt*1.5;
+  if(drop.visible&&Math.hypot(drop.position.x-P.x,drop.position.z-P.z)<1.6){P.has=true;P.gun=1;P.rel=0;beep(600,.2,'sine');say('Espingarda! Troque com △/Y, Q ou TROCAR.',4)}
+  nearUse=usable();$('bUse').hidden=!nearUse;
+  const held=!!(keys.KeyE||touch.use||(nearUse&&b(2)));
+  if(!nearUse&&b(2)||keys.KeyR||touch.reload)reload();
+  modeStep(dt,held);if(!running)return;
+  $('cross').style.borderColor=hold?'#7dff8a':'';
+  if(nearUse&&msgT<=0)$('msg').textContent=nearUse.text+(hold?` ${Math.round(hold/nearUse.time*100)}%`:'');
+  else if(!nearUse&&msgT<=0)$('msg').textContent='';
   if((b(7)||keys.KeyF||touch.fire)&&P.cool<=0&&P.rel<=0)shoot(ads);
   gun.position.set(ads?0:.22,(ads?-.12:-.2)-(P.rel>0?.2:0),-.5+P.kick*.11);gun.rotation.x=P.kick*.09;
   flash.visible=P.kick>.6;flash.scale.setScalar(flash.visible?.8+Math.random()*.7:1);flash.rotation.z=Math.random()*3;muzzle.intensity=flash.visible?12:0;
@@ -503,7 +694,14 @@ function step(dt,pad){
     if(e.hp<=0)continue;
     const dx=P.x-e.x,dzz=P.z-e.z,d=Math.hypot(dx,dzz);
     const y=height(e.x,e.z);
-    if(!over){
+    if(!e.alert&&d<28)e.alert=true;
+    if(!over&&e.alert&&e.type!=='gun'){
+      const sp=(e.type==='runner'?4.6:Math.min(4.4,1.7+zround*.22))*dt,ox=e.x,oz=e.z;
+      if(d>1.3){move(e,dx/d*sp,dzz/d*sp);if(Math.hypot(e.x-ox,e.z-oz)<sp*.5){move(e,-dzz/d*sp*e.side,dx/d*sp*e.side);if(e.x===ox&&e.z===oz)e.side*=-1}}
+      e.cool-=dt;
+      if(d<1.6&&e.cool<=0){e.cool=1.1;P.hp-=14;shake=Math.max(shake,.4);beep(110,.2,'sawtooth',.1);$('hurt').style.opacity=1;setTimeout(()=>$('hurt').style.opacity=0,220)}
+      e.g.rotation.y=Math.atan2(dx,dzz);
+    }else if(!over&&e.alert){
       const from=new THREE.Vector3(e.x,y+1.5,e.z),dir=camera.position.clone().sub(from),dist=dir.length();dir.normalize();
       const sees=dist<34&&wallDist(from,dir,dist)>=dist;
       let crouched=false,canFire=sees;
@@ -532,29 +730,25 @@ function step(dt,pad){
   for(const p of pickups){
     if(p.wait>0){p.wait-=dt;p.m.visible=p.wait<=0;continue}
     p.m.rotation.y+=dt*2;
-    if(Math.hypot(p.m.position.x-P.x,p.m.position.z-P.z)<1.2){
-      if(p.type==='vida'){if(P.hp>=100)continue;P.hp=Math.min(100,P.hp+40)}else{P.res+=24;if(P.has)P.sr+=6}
+    if(mode!=='zombie'&&Math.hypot(p.m.position.x-P.x,p.m.position.z-P.z)<1.2){
+      if(p.type==='vida'){if(P.hp>=P.max)continue;P.hp=Math.min(P.max,P.hp+40)}else{P.res+=24;if(P.has)P.sr+=6}
       p.wait=45;p.m.visible=false;beep(600,.15,'sine');say(p.type==='vida'?'Vida recuperada':'+24 balas');
     }
   }
+  if(mode==='zombie')for(const p of pickups)p.m.visible=false;
+  if(mode==='waves'){
   if(!over&&pause2<=0&&P.hp>0&&enemies.every(e=>e.hp<=0)){
     if(wave>best){best=wave;try{localStorage.setItem('duna-best',best)}catch{}}
     pause2=6;say(`Onda ${wave} vencida!`,3);
     P.hp=Math.min(100,P.hp+35);P.res+=36;P.sr+=8;pickups.forEach(p=>{p.wait=0;p.m.visible=true});
   }else if(pause2>0&&(pause2-=dt)<=0)startWave(wave+1);
-  if(P.hp<=0&&!over){P.hp=0;over=true;say(`Você caiu na onda ${wave}. Recorde: ${best} vencida(s).`,99);pause()}
+  }else if(mode==='zombie'&&P.hp>0&&P.hp<P.max){P.regen=(P.regen||0)+dt*4;if(P.regen>=1){P.hp++;P.regen=0}}
+  if(P.hp<=0&&!over){P.hp=0;over=true;say(mode==='waves'?`Você caiu na onda ${wave}. Recorde: ${best} vencida(s).`:mode==='zombie'?`Os zumbis venceram na rodada ${zround}.`:'Você caiu. A missão recomeça.',99);pause()}
 }
 
 function hud(){
   $('status').textContent=`❤ ${P.hp}   ▮ ${P.rel>0?'…':P.gun?P.sm:P.mag}/${P.gun?P.sr:P.res}${P.gun?' Espingarda':''}`;
-  const alive=enemies.filter(e=>e.hp>0);
-  let tip='';
-  if(alive.length&&alive.length<=3){
-    const e=alive.reduce((a,b)=>Math.hypot(a.x-P.x,a.z-P.z)<Math.hypot(b.x-P.x,b.z-P.z)?a:b);
-    const rel=Math.atan2(-(e.x-P.x),-(e.z-P.z))-P.yaw,i=((Math.round(-rel/(Math.PI/4))%8)+8)%8;
-    tip=` · ${'↑↗→↘↓↙←↖'[i]} ${Math.round(Math.hypot(e.x-P.x,e.z-P.z))} m`;
-  }
-  $('goal').textContent=pause2>0?`Próxima onda em ${Math.ceil(pause2)} · Recorde: ${best}`:`Onda ${wave} · Inimigos: ${alive.length} · Recorde: ${best}${tip}`;
+  $('goal').textContent=goalText();
 }
 
 window.claude?.hot?.snapshot?.(()=>ck??{});

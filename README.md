@@ -2,6 +2,12 @@
 
 **▶ [Jogar no navegador](https://diegorezz.github.io/ilha-fps/)**
 
+## Modos
+
+- **Campanha Duna:** três missões (recuperar o rádio, explodir o depósito, esperar o resgate)
+- **Modo zumbi:** rodadas, pontos para comprar armas e melhorias
+- **Modo ondas:** sobrevivência com recorde
+
 ![Partida no deserto, com inimigos entre as ruínas](screenshot.png)
 
 Jogo de tiro em primeira pessoa que roda no navegador, feito para celular e computador, com ou sem controle Bluetooth.
