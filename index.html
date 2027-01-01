@@ -46,12 +46,14 @@ body:not(.touch) .only-desk{display:block}
 #menu button:focus{border-color:#f2a33a;background:#f2a33a;color:#1b1200;outline:none}
 #menu button:disabled{opacity:.45}
 #menu.home{background:linear-gradient(#0b162066,#0b1620cc)}
+#mute{left:0;right:0;top:34px;text-align:center;font-size:13px;color:#ffd54a}
 #scope{inset:0;display:none;background:linear-gradient(#000,#000) 50% 50%/1px 100% no-repeat,linear-gradient(#000,#000) 50% 50%/100% 1px no-repeat,radial-gradient(circle at center,transparent 38vh,#000 39vh)}
 #mark{left:50%;top:50%;width:40px;height:40px;margin:-20px;line-height:40px;text-align:center;font-size:30px;opacity:0}
 #pop{left:0;right:0;top:57%;text-align:center;color:#ffd54a;font-size:16px}
 #dir{left:50%;top:50%;width:20px;height:20px;margin:-10px;line-height:20px;color:#ff4b3e;font-size:20px;opacity:0;transition:opacity .4s}
 body.inhome .hud,body.inhome .tb{visibility:hidden}
-body.inhome #pad{visibility:visible}
+body.inhome #pad,body.inhome #mute{visibility:visible}
+body.inhome #mute{top:auto;bottom:4px;z-index:2}
 </style>
 <div id="hurt" class="hud"></div>
 <div id="goal" class="hud"></div>
@@ -62,6 +64,7 @@ body.inhome #pad{visibility:visible}
 <div id="pop" class="hud"></div>
 <div id="dir" class="hud">▲</div>
 <div id="msg" class="hud"></div>
+<div id="mute" class="hud" hidden>🔇 Toque na tela uma vez para ligar o som</div>
 <div id="status" class="hud"></div>
 <div id="base" class="stick"></div><div id="knob" class="stick"></div>
 <div id="turn" class="hud">Vire o celular na horizontal</div>
@@ -383,8 +386,16 @@ camera.add(gun);
 const opt={sens:1,sound:true,aim:true,map:'desert'};
 try{Object.assign(opt,JSON.parse(localStorage.getItem('duna-opt')))}catch{}
 
-// som
+// som: o iPhone só libera o áudio depois de um toque na tela (botão do controle não conta)
 let ac;
+function unlockAudio(){
+  try{
+    if(navigator.audioSession)navigator.audioSession.type='playback'; // toca mesmo no modo silencioso
+    ac??=new (window.AudioContext||window.webkitAudioContext)();
+    if(ac.state!=='running')ac.resume().catch(()=>{});
+  }catch{}
+}
+for(const ev of ['pointerdown','pointerup','touchend','click','keydown'])addEventListener(ev,unlockAudio,{capture:true});
 function beep(f,d,type='square',v=.06){
   if(!ac||!opt.sound)return;const o=ac.createOscillator(),g=ac.createGain();o.type=type;
   o.frequency.setValueAtTime(f,ac.currentTime);o.frequency.exponentialRampToValueAtTime(f/3,ac.currentTime+d);
@@ -718,7 +729,7 @@ function menuPad(pad){
   padNav=now;
 }
 function start(){
-  ac??=new (window.AudioContext||window.webkitAudioContext)();ac.resume?.().catch(()=>{});
+  unlockAudio();
   if(over)mode==='camp'?startMission():mode==='zombie'?startZombie():reset(ck);
   home=false;document.body.classList.remove('inhome');document.activeElement?.blur();
   running=true;$('menu').style.display='none';
@@ -986,6 +997,7 @@ function boot(saved){
       gun.visible=!home;
     }
     if(running)gun.visible=true;
+    $('mute').hidden=!opt.sound||ac?.state==='running';
     snow(dt);hud();renderer.render(scene,camera);
   });
 }
