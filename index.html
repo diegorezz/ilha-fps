@@ -109,6 +109,7 @@ body.inhome #mute{top:auto;bottom:4px;z-index:2}
     <button id="play">Modo ondas</button>
     <button id="camp">Campanha</button>
     <button id="zombie">Modo zumbi</button>
+    <button id="team">Equipes com bots (iate)</button>
     <button id="oMap"></button>
     <button data-go="sCtrl">Controles</button>
     <button data-go="sOpt">Opções</button>
@@ -414,7 +415,56 @@ function snowSites(){
   ground.push(groundGun('sniper',-60,-56),groundGun('smg',62,2),groundGun('shotgun',1,63));
 }
 
+// ----- iate (equipes) -----
+const HALF=13,BOW=-44,STERN=38;
+const halfW=z=>z<BOW||z>STERN?0:z>-22?HALF:HALF*(1-Math.pow((-22-z)/22,1.6));
+function buildYacht(){
+  const shape=new THREE.Shape();
+  shape.moveTo(-HALF,-STERN);shape.lineTo(HALF,-STERN);
+  for(let z=-22;z>=BOW;z-=2)shape.lineTo(Math.max(.3,halfW(z)),-z);
+  for(let z=BOW;z<=-22;z+=2)shape.lineTo(-Math.max(.3,halfW(z)),-z);
+  const flat=(g,c,y,pat=0)=>{g.rotateX(-Math.PI/2);const m=new THREE.Mesh(g,lam(c));m.position.y=y;m.userData.pat=pat;world.add(m);return m};
+  flat(new THREE.ShapeGeometry(shape),0xb98a58,1.01,2);
+  flat(new THREE.ExtrudeGeometry(shape,{depth:2.9,bevelEnabled:false}),0xf1f3f5,-1.9);
+  flat(new THREE.ExtrudeGeometry(shape,{depth:.35,bevelEnabled:false}),0x1d3557,-.7).scale.set(1.012,1,1.004);
+  // mar, ilha ao longe e veleiro
+  const sea=new THREE.Mesh(new THREE.PlaneGeometry(700,700),detail(new THREE.MeshLambertMaterial({color:0x1f6f8f}),false,0));sea.rotation.x=-Math.PI/2;sea.position.y=-1.2;sea.userData.keep=true;world.add(sea);
+  for(const [x,z,r,a] of [[-190,-60,60,34],[-215,10,80,52],[-180,80,50,28]])cyl(0,r,a,0x4f6b55,x,a/2-2,z,world,7);
+  box(3,1,9,0xf1f3f5,60,-.6,-30);cyl(.12,.12,11,0x333333,60,5,-30);cyl(0,2.6,8,0xd8a52a,60,6,-29,world,3);
+  // amurada
+  const edge=[];for(let z=BOW;z<=STERN;z+=2.5){const w=Math.max(.25,halfW(z));edge.push([w,z])}
+  for(const s of [-1,1])for(let i=0;i<edge.length;i++){const [w,z]=edge[i];box(.1,1,.1,0xdfe3e8,s*(w-.15),1.5,z);
+    if(i){const [w0,z0]=edge[i-1],dx=s*(w-w0),dz=z-z0,m=box(.09,.09,Math.hypot(dx,dz),0x8a5a36,s*(w+w0)/2-s*.15,2.03,(z+z0)/2);m.rotation.y=Math.atan2(dx,dz)}}
+  for(let x=-12;x<=12;x+=2.4)box(.1,1,.1,0xdfe3e8,x,1.5,STERN-.15);box(26,.09,.09,0x8a5a36,0,2.03,STERN-.15);
+  // salão central: portas nas quatro faces
+  const W=0xf4efe6;
+  for(const z of [-8,12]){solidBox(-4,z,4,.5,3.2,W,0);solidBox(4,z,4,.5,3.2,W,0);box(4,.5,.5,W,0,3.95,z)}
+  for(const x of [-6,6]){solidBox(x,-4.5,.5,7,3.2,W,0);solidBox(x,8.5,.5,7,3.2,W,0);box(.5,.5,6,W,x,3.95,2);
+    for(const z of [-5,9])box(.54,1,3,0x22384f,x,2.9,z)}
+  box(13.6,.3,21.6,0xe7ded0,0,4.35,2);
+  solidBox(-2.6,2,1,4.4,1.1,0x6b4526,2);solidBox(3.4,-2,2.6,1,.9,0x2f4f73,0);solidBox(3.4,6,2.6,1,.9,0x2f4f73,0);
+  // cabine de comando, mastro e chaminé no alto
+  box(9,2.6,8,W,0,5.8,-2);box(9.1,.9,8.1,0x22384f,0,6.1,-2);box(10,.25,9.4,0xe7ded0,0,7.2,-2);
+  cyl(.15,.22,7,0xdfe3e8,0,10.6,-3);box(3.4,.18,.3,0xdfe3e8,0,12.4,-3);box(1.6,.5,.4,0x9aa2aa,0,13.6,-3);cyl(1.1,1.4,2.4,0x1d3557,0,5.7,8,world,10);
+  // proa: heliponto, casaria e cobertura
+  cyl(5,5,.05,0x4d5660,0,1.04,-27,world,22);for(const x of [-1.4,1.4])box(.45,.05,3.6,0xf2c12e,x,1.08,-27);box(2.8,.05,.45,0xf2c12e,0,1.08,-27);
+  solidBox(0,-16.5,5,2.6,2.4,W,0);box(5.6,.2,3.2,0x1d3557,0,3.5,-16.5);
+  for(const x of [-8.6,8.6]){solidBox(x,-19,1.8,4.6,1.5,0xe8702a,0);solidBox(x,-3,1.4,2.2,1.3,0x9aa2aa,3);solidBox(x,11,1.4,2.2,2.4,0xf4efe6,0)}
+  for(const x of [-3,3]){cyl(.55,.7,1.1,0x3a3f46,x,1.55,-35,world,8);solids.push({x,z:-35,r:.7,top:2.1})}
+  // popa: piscina, hidromassagem, balcão e espreguiçadeiras
+  solidBox(0,23,7,10,.5,0xf4efe6,0);{const w=box(6.2,.06,9.2,0x35b6d0,0,1.54,23);w.userData.pat=0}
+  cyl(2,2.2,1,0xf4efe6,-7.5,1.5,30,world,14);cyl(1.6,1.6,.06,0x35b6d0,-7.5,2.03,30,world,14);solids.push({x:-7.5,z:30,r:2.2,top:2});
+  solidBox(6.8,30,5,1.3,1.2,0x6b4526,2);
+  for(const [x,z] of [[-8,19],[-8,23],[8,19],[8,23]]){box(1,.25,2.3,0xf4efe6,x,1.4,z);box(1,.9,.2,0xe8702a,x,1.9,z+1.1)}
+  for(const [x,z] of [[-10,21],[10,21]]){cyl(.06,.06,2.6,0x8a8a8a,x,2.3,z);cyl(0,1.8,.7,0xc0281c,x,3.8,z,world,8)}
+  covers=[[-9.5,-11],[9.5,-11],[0,-21],[-3,15.5],[3,32],[-9.5,5],[9.5,-6]].map(([x,z])=>crate(x,z,0x8a6a42));
+  barrels=[[10,2],[-10,-6],[5,-30],[-5,34]].map(([x,z])=>barrel(x,z));
+  pickups=[[0,2,'vida'],[-11,-14,'bala'],[11,16,'bala'],[0,-27,'bala'],[0,35,'vida']].map(a=>item(...a));
+  ground=[groundGun('shotgun',1,9),groundGun('smg',10.8,-3),groundGun('sniper',0,-31)];
+}
+
 const MAPS={
+  iate:{name:'Iate Maré Alta',build:buildYacht,h:(x,z)=>Math.abs(x)<halfW(z)?1:-4,sky:0xf2c4a4,top:0x4f74ac,lim:46,spawn:[14,30],stations:[],team:true},
   neve:{name:'Base na neve',build:buildNeve,h:()=>1,sky:0xc4d3e0,top:0x5d86b8,lim:91,spawn:[30,52],
     stations:[[-5,3],[5,-4],[17,-14],[-17,-14],[0,14],[0,-30],[-12,8],[12,8]]},
   desert:{name:'Deserto',build:buildDesert,h:duneHeight,sky:0xf0c999,top:0x4f8fd0,lim:118,rad:121,spawn:[38,58],
@@ -509,7 +559,7 @@ function fx(dt){
     if(e.die<=0){e.g.visible=false;e.g.rotation.x=0}
   }
 }
-const calm=e=>{e.die=0;e.g.rotation.order='YXZ';e.g.rotation.x=0};
+const calm=e=>{e.team=null;if(e.tag)e.tag.visible=false;e.die=0;e.g.rotation.order='YXZ';e.g.rotation.x=0};
 
 function drop_(c){const i=solids.indexOf(c);if(i>=0)solids.splice(i,1);c.m.visible=false}
 function breakCrate(c,dmg){
@@ -525,7 +575,7 @@ function blast(x,y,z,radius){
   explosionSound(Math.max(.35,1-Math.hypot(x-P.x,z-P.z)/60));smoke(x,y,z,9,1.6,1.8,0x4a4440);flashBoom(x,y,z);
   const near=o=>Math.hypot(o.x-x,o.z-z);
   shake=Math.max(shake,Math.max(0,1-near(P)/25));
-  for(const e of enemies)if(e.hp>0&&near(e)<radius){e.alert=true;damage(e,8,false)}
+  for(const e of enemies)if(e.hp>0&&e.team!=='a'&&near(e)<radius){e.alert=true;damage(e,8,false)}
   if(near(P)<radius-1)hurt(Math.round(40*(1-near(P)/(radius+1))),{x,z});
   for(const c of covers)if(near(c)<radius-1)breakCrate(c,8);
   for(const o of barrels)if(o.hp>0&&near(o)<radius)setTimeout(()=>{if(running)explode(o)},120);
@@ -991,6 +1041,106 @@ function buy(t){
   }
 }
 // ação disponível onde o jogador está
+// ===== equipes: azul (você) contra vermelho =====
+const GOAL=30,score=[0,0];
+let nav=[],navMap=null;
+const FOE={a:'e',e:'a'};
+// dá para andar em linha reta de p até q?
+function walk(p,q){
+  const d=Math.hypot(q.x-p.x,q.z-p.z),n=Math.ceil(d/.5);
+  for(let i=1;i<=n;i++)if(blocked(p.x+(q.x-p.x)*i/n,p.z+(q.z-p.z)*i/n))return false;
+  return true;
+}
+function buildNav(){
+  const pts=[];
+  for(const z of [-34,-24,-21,-13,-10,-6,0,2,8,14,17,28,34])for(const x of [-10.8,-6.8,-4,0,4,6.8,10.8])if(!blocked(x,z))pts.push({x,z,to:[]});
+  for(const a of pts)for(const b of pts)if(a!==b&&Math.hypot(a.x-b.x,a.z-b.z)<12&&walk(a,b))a.to.push(b);
+  nav=pts;navMap=map;
+}
+// primeiro ponto do caminho de "from" até "to"
+function route(from,to){
+  if(walk(from,to))return to;
+  const near=p=>nav.filter(n=>Math.hypot(n.x-p.x,n.z-p.z)<16&&walk(p,n));
+  const goal=new Set(near(to)),prev=new Map(),q=near(from).sort((a,b)=>Math.hypot(a.x-to.x,a.z-to.z)-Math.hypot(b.x-to.x,b.z-to.z));
+  q.forEach(n=>prev.set(n,null));
+  for(let i=0;i<q.length;i++){
+    let n=q[i];
+    if(goal.has(n)){const path=[];while(n){path.unshift(n);n=prev.get(n)}return path.find((p,k)=>Math.hypot(p.x-from.x,p.z-from.z)>.9&&(k===0||walk(from,p)))||path[path.length-1]}
+    for(const m of n.to)if(!prev.has(m)){prev.set(m,n);q.push(m)}
+  }
+  return to;
+}
+const spawnZone=t=>t==='a'?[0,33]:[0,-31];
+function safeSpot(team){
+  const [cx,cz]=spawnZone(team);
+  for(let k=0;k<80;k++){const x=cx+(Math.random()-.5)*20,z=cz+(Math.random()-.5)*10;if(!blocked(x,z))return {x,z}}
+  return {x:cx,z:cz};
+}
+function revive(e){
+  const team=e.team,p=safeSpot(team);calm(e);e.team=team;
+  Object.assign(e,{x:p.x,z:p.z,hp:3,type:'gun',alert:true,cover:null,detour:0,t:Math.random()*.4,cool:1+Math.random(),wait:0,foe:null,aim:null});
+  const k=e.g.children,shirt=team==='a'?0x2b7de0:0xc32f2f;
+  [0,5,6].forEach(j=>k[j].material.color.set(shirt));k[1].material.color.set(0xd9a37a);k[4].visible=k[7].visible=true;
+  if(!e.tag){e.tag=new THREE.Mesh(new THREE.ConeGeometry(.16,.28,4),new THREE.MeshBasicMaterial({color:0x5ad1ff}));e.tag.rotation.x=Math.PI;e.tag.position.y=2.55;e.g.add(e.tag)}
+  e.tag.visible=team==='a';
+  e.g.visible=true;e.g.scale.y=1;e.g.position.set(e.x,height(e.x,e.z),e.z);
+}
+function startTeam(){
+  mode='team';useMap('iate');base(0,34,0,0);
+  if(navMap!==map)buildNav();
+  score[0]=score[1]=0;P.nades=2;give('smg',false);
+  enemies.forEach((e,i)=>{if(i<11){e.team=i<5?'a':'e';revive(e)}else{e.hp=0;e.g.visible=false}});
+  say('Equipes: quem fizer 30 abates vence',4);
+}
+const eyeOf=o=>new THREE.Vector3(o.x,height(o.x,o.z)+1.5,o.z);
+function sight(e,o){const a=eyeOf(e),d=(o===P?camera.position.clone():eyeOf(o)).sub(a),l=d.length();return l<36&&wallDist(a,d.normalize(),l)>=l}
+function botStep(e,dt){
+  // escolhe o alvo e a rota algumas vezes por segundo
+  if((e.t-=dt)<=0){
+    e.t=.35+Math.random()*.2;
+    const foes=enemies.filter(o=>o.hp>0&&o.team===FOE[e.team]);if(e.team==='e'&&P.safe>1.5)foes.push(P);
+    foes.sort((a,b)=>Math.hypot(a.x-e.x,a.z-e.z)-Math.hypot(b.x-e.x,b.z-e.z));
+    e.foe=foes.find(o=>sight(e,o))||null;
+    const to=e.foe||foes[e.n%Math.max(1,Math.min(3,foes.length))];
+    e.aim=to?route(e,to):null;
+  }
+  const o=e.foe&&(e.foe===P||e.foe.hp>0)?e.foe:null,goal=o||e.aim;
+  if(!goal){if(!o&&e.aim===null)return}
+  const dx=goal.x-e.x,dz=goal.z-e.z,d=Math.hypot(dx,dz)||1;
+  if(!o){if(d>.4)chase(e,dx/d,dz/d,3.6*dt,dt)}
+  else{
+    if(d>15)chase(e,dx/d,dz/d,2.4*dt,dt);
+    else{const s=Math.sin(performance.now()/700+e.n*2)*2*dt;move(e,-dz/d*s,dx/d*s)}
+    if((e.cool-=dt)<=0){
+      e.cool=.8+Math.random()*.9;
+      const me=o===P,hit=Math.random()<Math.max(.12,.6-d/60)*(me&&crouch?.6:1)*(me?.85:1);
+      const at=where(e.x,e.z);if(Math.hypot(P.x-e.x,P.z-e.z)<45)gunshot(e.n%2?'rifle':'smg',at.vol*.6,at.pan,at.far);
+      const mouth=new THREE.Vector3(e.x+dx/d*.9,height(e.x,e.z)+1.15,e.z+dz/d*.9),aim=me?camera.position.clone():eyeOf(o);aim.y-=.35;
+      if(!hit){aim.x+=(Math.random()-.5)*3;aim.y+=Math.random()*.8;aim.z+=(Math.random()-.5)*3}
+      flare(mouth);tracer(mouth,aim,e.team==='a'?0x8fd8ff:0xff7a3a);
+      if(hit){
+        if(me)hurt(11,e);
+        else if(--o.hp<=0){o.die=.9;o.wait=3.5;score[e.team==='a'?0:1]++}
+      }
+    }
+  }
+  e.g.rotation.y=Math.atan2(dx,dz);e.g.position.set(e.x,height(e.x,e.z),e.z);
+}
+function teamStep(dt){
+  for(const e of enemies){
+    if(!e.team)continue;
+    if(e.hp>0){if(!over)botStep(e,dt)}else if((e.wait-=dt)<=0)revive(e);
+  }
+  if(over)return;
+  if(P.hp<=0){ // volta na popa
+    score[1]++;const p=safeSpot('a');
+    Object.assign(P,{x:p.x,z:p.z,y:1,vy:0,hp:P.max,safe:0,rel:0,yaw:0,pitch:0,nades:2});
+    for(const id in P.inv){const w=WEAPONS[id];P.inv[id].mag=w.mag;if(id!=='pistol')P.inv[id].res=Math.max(P.inv[id].res,w.res)}
+    say('Você foi abatido! De volta na popa',2.5);
+  }
+  if(score[0]>=GOAL||score[1]>=GOAL){over=true;say(`${score[0]>=GOAL?'Vitória':'Derrota'}! Azul ${score[0]} × ${score[1]} Vermelho`,99);pause()}
+}
+
 function usable(){
   const d=o=>Math.hypot(o.x-P.x,o.z-P.z);
   if(mode==='zombie'){const t=stations.find(o=>d(o)<2.4);return t&&{text:`${t.name} (${t.cost})`,buy:t}}
@@ -1066,6 +1216,7 @@ function modeStep(dt,held){
   }
 }
 function goalText(){
+  if(mode==='team')return `Azul ${score[0]} × ${score[1]} Vermelho · até ${GOAL}`;
   const alive=enemies.filter(e=>e.hp>0);
   let to=mode==='camp'?goalPos:null;
   if(!to&&alive.length&&alive.length<=3&&(mode!=='zombie'||left<=0))to=alive.reduce((a,b)=>Math.hypot(a.x-P.x,a.z-P.z)<Math.hypot(b.x-P.x,b.z-P.z)?a:b);
@@ -1093,7 +1244,7 @@ function show(id='sMain'){
   screens.forEach(x=>$(x).hidden=x!==id);
   $('menu').classList.toggle('home',home);
   $('play').textContent=home?(ck?.wave>1?`Modo ondas · onda ${ck.wave}`:'Modo ondas'):over?'Tentar de novo':'Continuar';
-  $('fresh').hidden=!(home&&ck?.wave>1);$('quit').hidden=home;$('camp').hidden=$('zombie').hidden=$('oMap').hidden=!home;
+  $('fresh').hidden=!(home&&ck?.wave>1);$('quit').hidden=home;$('camp').hidden=$('zombie').hidden=$('team').hidden=$('oMap').hidden=!home;
   $('oMap').textContent=`Mapa: ${MAPS[opt.map].name}`;$('oAim').textContent=`Assistência de mira: ${opt.aim?'ligada':'desligada'}`;$('oAuto').textContent=`Tiro automático (toque): ${opt.auto?'ligado':'desligado'}`;$('oSize').textContent=`Tamanho dos botões: ${Math.round(opt.size*100)}%`;sizeButtons();
   $('camp').textContent=mission?`Campanha · missão ${mission+1} de 3`:'Campanha';$('restart').hidden=!mission;
   $('sub').textContent=id==='sCtrl'?'Controles':id==='sOpt'?'Opções':home?(best||zbest?`Recordes: onda ${best} · rodada ${zbest}`:'Sobreviva'):over?$('msg').textContent:'Jogo pausado';
@@ -1115,12 +1266,13 @@ quality();
 $('oGfx').onclick=()=>{opt.gfx=opt.gfx==='leve'?'alto':'leve';saveOpt();quality();$('oGfx').focus()};
 $('oSize').onclick=()=>{opt.size={.85:1,1:1.15,1.15:.85}[opt.size]??1;saveOpt();show('sOpt');$('oSize').focus()};
 $('quit').onclick=backHome;
-$('oMap').onclick=()=>{const l=Object.keys(MAPS);opt.map=l[(l.indexOf(opt.map)+1)%l.length];saveOpt();mode='waves';reset(ck);$('msg').textContent='';show();$('oMap').focus()};
+$('oMap').onclick=()=>{const l=Object.keys(MAPS).filter(k=>!MAPS[k].team);opt.map=l[(l.indexOf(opt.map)+1)%l.length];saveOpt();mode='waves';reset(ck);$('msg').textContent='';show();$('oMap').focus()};
 $('oAim').onclick=()=>{opt.aim=!opt.aim;saveOpt();show('sOpt');$('oAim').focus()};
 $('camp').onclick=()=>{startMission();$('msg').textContent='';briefing()};
 $('restart').onclick=()=>{mission=0;save('duna-camp',0);startMission();$('msg').textContent='';briefing()};
 $('go').onclick=()=>{say(STORY[mission][0],3);start()};
 $('zombie').onclick=()=>{startZombie();start()};
+$('team').onclick=()=>{startTeam();start()};
 function pause(){if(!running)return;running=false;window.speechSynthesis?.cancel();home=false;release();document.exitPointerLock?.();$('menu').style.display='flex';show()}
 // navegação do menu pelo controle
 let padNav=0;
@@ -1138,7 +1290,7 @@ function menuPad(pad){
 }
 function start(){
   unlockAudio();
-  if(over)mode==='camp'?startMission():mode==='zombie'?startZombie():reset(ck);
+  if(over)mode==='camp'?startMission():mode==='zombie'?startZombie():mode==='team'?startTeam():reset(ck);
   home=false;document.body.classList.remove('inhome');document.activeElement?.blur();
   running=true;$('menu').style.display='none';
   if(fine&&!readPad())cv.requestPointerLock?.()?.catch?.(()=>{});
@@ -1173,7 +1325,7 @@ function trace(d,range){
   let best=null,bd=wallDist(camera.position,d,range),head=false;
   const solid=lastSolid,wd=bd;
   for(const e of enemies){
-    if(e.hp<=0)continue;
+    if(e.hp<=0||e.team==='a')continue;
     for(const [y,r,h] of [[1.75,.33,true],[1.05,.55,false],[.4,.4,false]]){
       v.set(e.x,height(e.x,e.z)+y*e.g.scale.y,e.z);
       const t=v.clone().sub(camera.position).dot(d);
@@ -1196,6 +1348,7 @@ function damage(e,n,head){
   e.alert=true;e.hp-=n;
   if(mode==='zombie')P.pts+=10;
   if(e.hp>0){mark(false);return}
+  if(mode==='team'){e.wait=3.5;score[0]++}
   e.die=.9;mark(true);const at=where(e.x,e.z);if(mode==='zombie')moan(.5*at.vol,at.pan,1.6);else tone(260,90,.22,'sawtooth',.12*at.vol,0,at.pan);
   const pts=head?100:60;if(mode==='zombie')P.pts+=pts;
   const p=$('pop');p.textContent=(head?'Na cabeça! ':'Abatido ')+(mode==='zombie'?`+${pts}`:'');clearTimeout(p.t);p.t=setTimeout(()=>p.textContent='',900);
@@ -1220,14 +1373,14 @@ function stepNades(dt){
 function knife(){
   if(P.cool>0)return;P.cool=.6;P.rel=0;P.stab=.25;hiss(.16,.4,'bandpass',900,0,0,4000);
   const f={x:-Math.sin(P.yaw),z:-Math.cos(P.yaw)};
-  const e=enemies.find(e=>{const dx=e.x-P.x,dz=e.z-P.z,d=Math.hypot(dx,dz);return e.hp>0&&d<2.4&&(dx*f.x+dz*f.z)/(d||1)>.5});
+  const e=enemies.find(e=>{const dx=e.x-P.x,dz=e.z-P.z,d=Math.hypot(dx,dz);return e.hp>0&&e.team!=='a'&&d<2.4&&(dx*f.x+dz*f.z)/(d||1)>.5});
   if(e){burst(new THREE.Vector3(e.x,height(e.x,e.z)+1.2,e.z),0xb01818,8,4);damage(e,20,false)}
 }
 // alvo mais perto da mira, visível (assistência de mira)
 function aimTarget(max){
   let best=null,bd=max;const fwd=new THREE.Vector3(0,0,-1).applyEuler(camera.rotation);
   for(const e of enemies){
-    if(e.hp<=0)continue;
+    if(e.hp<=0||e.team==='a')continue;
     const v=new THREE.Vector3(e.x,height(e.x,e.z)+1.2*e.g.scale.y,e.z).sub(camera.position),dist=v.length();v.normalize();
     const a=fwd.angleTo(v);
     if(a<bd&&dist<50&&wallDist(camera.position,v,dist)>=dist){bd=a;best={e,v,a}}
@@ -1323,7 +1476,7 @@ function step(dt,pad){
   // balanço ao andar, arma abaixada ao correr, golpe de faca
   const moving=Math.hypot(mx,my)>.2;P.bob=(P.bob||0)+(moving?dt*(run?13:8):0);P.stab=Math.max(0,(P.stab||0)-dt);
   const foot=Math.floor(P.bob/Math.PI);
-  if(foot!==P.foot){P.foot=foot;if(moving&&P.y<=floor+.1){const ground_=map===MAPS.neve?'snow':map===MAPS.vila?'stone':'sand';play(ground_+(1+(foot&3)),crouch?.12:run?.5:.32,foot%2?.15:-.15,.93+Math.random()*.14)}}
+  if(foot!==P.foot){P.foot=foot;if(moving&&P.y<=floor+.1){const ground_=map===MAPS.neve?'snow':map===MAPS.vila||map===MAPS.iate?'stone':'sand';play(ground_+(1+(foot&3)),crouch?.12:run?.5:.32,foot%2?.15:-.15,.93+Math.random()*.14)}}
   if(P.hp<35&&(P.beat=(P.beat||0)-dt)<=0){P.beat=.9;tone(70,45,.12,'sine',.5);tone(65,40,.12,'sine',.35,.2)}
   if(mode==='zombie'&&Math.random()<dt*1.2){const l=enemies.filter(e=>e.hp>0);if(l.length){const z=l[Math.random()*l.length|0],at=where(z.x,z.z);moan(.55*at.vol,at.pan)}}
   if(mode==='camp'&&mission===2&&phase===1&&(P.chop=(P.chop||0)-dt)<=0){P.chop=.13;const at=where(0,-18);hiss(.09,.5*at.vol,'lowpass',260,0,at.pan);tone(75,45,.08,'sine',.3*at.vol,0,at.pan)}
@@ -1337,7 +1490,8 @@ function step(dt,pad){
   shake=Math.max(0,shake-dt*2.5);
   for(const o of bits)if(o.life>0){o.life-=dt;o.v.y-=16*dt;o.m.position.addScaledVector(o.v,dt);o.m.visible=o.life>0}
 
-  for(const e of enemies){
+  if(mode==='team'){teamStep(dt);if(!running)return}
+  else for(const e of enemies){
     if(e.hp<=0)continue;
     const dx=P.x-e.x,dzz=P.z-e.z,d=Math.hypot(dx,dzz);
     const y=height(e.x,e.z);
@@ -1394,7 +1548,7 @@ function step(dt,pad){
   }else if(pause2>0&&(pause2-=dt)<=0)startWave(wave+1);
   }
   P.safe+=dt;if(P.safe>4.5&&P.hp>0&&P.hp<P.max)P.hp=Math.min(P.max,P.hp+30*dt);
-  if(P.hp<=0&&!over){P.hp=0;over=true;say(mode==='waves'?`Você caiu na onda ${wave}. Recorde: ${best} vencida(s).`:mode==='zombie'?`Os zumbis venceram na rodada ${zround}.`:'Você caiu. A missão recomeça.',99);pause()}
+  if(P.hp<=0&&!over&&mode!=='team'){P.hp=0;over=true;say(mode==='waves'?`Você caiu na onda ${wave}. Recorde: ${best} vencida(s).`:mode==='zombie'?`Os zumbis venceram na rodada ${zround}.`:'Você caiu. A missão recomeça.',99);pause()}
 }
 
 function hud(){
@@ -1425,7 +1579,7 @@ function boot(saved){
     }
     $('mute').hidden=!opt.sound||ac?.state==='running';
     if(wind)wind.gain.value=opt.sound&&running?(map===MAPS.neve?.12:.05):0;
-    music(home?'menu':!running?null:mode==='zombie'?'zombie':enemies.some(e=>e.hp>0&&e.alert&&Math.hypot(e.x-P.x,e.z-P.z)<38)?'combat':'calm');
+    music(home?'menu':!running?null:mode==='zombie'?'zombie':enemies.some(e=>e.hp>0&&e.alert&&e.team!=='a'&&Math.hypot(e.x-P.x,e.z-P.z)<38)?'combat':'calm');
     if(running||home)fx(dt);
     if(running&&!$('editor').hidden)editing(false);snow(dt);hud();
     sun.target.position.set(camera.position.x,0,camera.position.z);sun.position.set(camera.position.x+30,55,camera.position.z+18);
