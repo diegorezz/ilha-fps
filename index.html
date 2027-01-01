@@ -996,7 +996,6 @@ function boot(saved){
       else{camera.position.set(P.x,P.y+eye,P.z);camera.rotation.set(P.pitch,P.yaw,0)}
       gun.visible=!home;
     }
-    if(running)gun.visible=true;
     $('mute').hidden=!opt.sound||ac?.state==='running';
     snow(dt);hud();renderer.render(scene,camera);
   });
