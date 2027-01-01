@@ -43,6 +43,7 @@ canvas{display:block}
 body.edit #menu,body.edit .hud{visibility:hidden}
 body.edit .tb,body.edit .tb[hidden]{display:block!important;visibility:visible!important;touch-action:none}
 body.edit .tb.sel{outline:3px solid #f2a33a;outline-offset:2px}
+#feed{right:12px;top:58px;text-align:right;font-size:12px;line-height:1.6}
 .touch #status{left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top));bottom:auto;font-size:17px;white-space:nowrap}
 .touch #goal{left:calc(12px + env(safe-area-inset-left));max-width:calc(50% - 140px);font-size:13px}
 .stick{position:fixed;width:110px;height:110px;margin:-55px;border-radius:50%;border:2px solid #fff6;pointer-events:none;display:none}
@@ -85,6 +86,7 @@ body.inhome #mute{top:auto;bottom:4px;z-index:2}
 <div id="msg" class="hud"></div>
 <div id="mute" class="hud" hidden>🔇 Toque na tela uma vez para ligar o som</div>
 <div id="status" class="hud"></div>
+<div id="feed" class="hud"></div>
 <div id="base" class="stick"></div><div id="knob" class="stick"></div>
 <div id="editor" hidden>
   <p id="edName">Arraste um botão para mover</p>
@@ -136,6 +138,7 @@ body.inhome #mute{top:auto;bottom:4px;z-index:2}
     <button id="oAim"></button>
     <button id="oAuto"></button>
     <button id="oGfx"></button>
+    <button id="oBot"></button>
     <button id="oSize"></button>
     <button id="oEdit" class="only-touch">Editar botões</button>
     <button data-go="sMain">Voltar</button>
@@ -629,7 +632,7 @@ const flash=box(.12,.12,.05,0xffe27a,0,.02,-.7,gun);flash.material=new THREE.Mes
 camera.add(gun);
 
 // opções salvas neste aparelho
-const opt={gfx:'alto',sens:1,sound:true,music:true,aim:true,auto:false,size:1,map:'desert'};
+const opt={bot:'normal',gfx:'alto',sens:1,sound:true,music:true,aim:true,auto:false,size:1,map:'desert'};
 try{Object.assign(opt,JSON.parse(localStorage.getItem('duna-opt')))}catch{}
 
 // som: o iPhone só libera o áudio depois de um toque na tela (botão do controle não conta)
@@ -776,6 +779,7 @@ try{ck=JSON.parse(localStorage.getItem('duna-ck'));best=+localStorage.getItem('d
 function setCk(v){ck=v;try{v?localStorage.setItem('duna-ck',JSON.stringify(v)):localStorage.removeItem('duna-ck')}catch{}}
 const say=(t,s=2)=>{$('msg').textContent=t;msgT=s};
 function reset(saved){
+  $('feed').textContent='';
   mode='waves';useMap(opt.map);base(0,3,0,-1);P.yaw=0;
   if(saved?.inv){for(const id in saved.inv)P.inv[id]={...saved.inv[id]};P.w=P.inv[saved.w]?saved.w:'rifle';for(const id in P.inv)if(P.inv[id].res==null)P.inv[id].res=Infinity}
   else if(saved?.has)give('shotgun',false);
@@ -1042,7 +1046,13 @@ function buy(t){
 }
 // ação disponível onde o jogador está
 // ===== equipes: azul (você) contra vermelho =====
-const GOAL=30,score=[0,0];
+const GOAL=50,score=[0,0],NAMES=['Léo','Duda','Rui','Nanda','Caio','Bia','Jonas','Tito','Lara','Beto','Nina'];
+const LEVELS={facil:{name:'fácil',aim:.65,react:.8,rest:1.25},normal:{name:'normal',aim:1,react:.45,rest:1},dificil:{name:'difícil',aim:1.35,react:.22,rest:.8}};
+const mine={k:0,d:0};
+function feed(a,b,team){
+  const box=$('feed'),l=document.createElement('div');l.textContent=`${a} ▸ ${b}`;l.style.color=team==='a'?'#8fd8ff':'#ff9b8a';
+  box.prepend(l);while(box.children.length>4)box.lastChild.remove();setTimeout(()=>l.remove(),4500);
+}
 let nav=[],navMap=null;
 const FOE={a:'e',e:'a'};
 // dá para andar em linha reta de p até q?
@@ -1078,7 +1088,7 @@ function safeSpot(team){
 }
 function revive(e){
   const team=e.team,p=safeSpot(team);calm(e);e.team=team;
-  Object.assign(e,{x:p.x,z:p.z,hp:3,type:'gun',alert:true,cover:null,detour:0,t:Math.random()*.4,cool:1+Math.random(),wait:0,foe:null,aim:null});
+  Object.assign(e,{x:p.x,z:p.z,hp:3,type:'gun',alert:true,cover:null,detour:0,t:Math.random()*.4,cool:1+Math.random(),wait:0,foe:null,aim:null,safe:1.5,lane:[-10.8,0,10.8][Math.random()*3|0]});
   const k=e.g.children,shirt=team==='a'?0x2b7de0:0xc32f2f;
   [0,5,6].forEach(j=>k[j].material.color.set(shirt));k[1].material.color.set(0xd9a37a);k[4].visible=k[7].visible=true;
   if(!e.tag){e.tag=new THREE.Mesh(new THREE.ConeGeometry(.16,.28,4),new THREE.MeshBasicMaterial({color:0x5ad1ff}));e.tag.rotation.x=Math.PI;e.tag.position.y=2.55;e.g.add(e.tag)}
@@ -1088,20 +1098,25 @@ function revive(e){
 function startTeam(){
   mode='team';useMap('iate');base(0,34,0,0);
   if(navMap!==map)buildNav();
-  score[0]=score[1]=0;P.nades=2;give('smg',false);
+  score[0]=score[1]=0;mine.k=mine.d=0;$('feed').textContent='';P.nades=2;give('smg',false);
   enemies.forEach((e,i)=>{if(i<11){e.team=i<5?'a':'e';revive(e)}else{e.hp=0;e.g.visible=false}});
-  say('Equipes: quem fizer 30 abates vence',4);
+  say(`Equipes: quem fizer ${GOAL} abates vence`,4);
 }
 const eyeOf=o=>new THREE.Vector3(o.x,height(o.x,o.z)+1.5,o.z);
 function sight(e,o){const a=eyeOf(e),d=(o===P?camera.position.clone():eyeOf(o)).sub(a),l=d.length();return l<36&&wallDist(a,d.normalize(),l)>=l}
 function botStep(e,dt){
+  const lv=LEVELS[opt.bot]||LEVELS.normal;e.safe-=dt;
   // escolhe o alvo e a rota algumas vezes por segundo
   if((e.t-=dt)<=0){
     e.t=.35+Math.random()*.2;
-    const foes=enemies.filter(o=>o.hp>0&&o.team===FOE[e.team]);if(e.team==='e'&&P.safe>1.5)foes.push(P);
+    const foes=enemies.filter(o=>o.hp>0&&o.team===FOE[e.team]&&o.safe<=0);if(e.team==='e'&&P.safe>1.5)foes.push(P);
     foes.sort((a,b)=>Math.hypot(a.x-e.x,a.z-e.z)-Math.hypot(b.x-e.x,b.z-e.z));
-    e.foe=foes.find(o=>sight(e,o))||null;
-    const to=e.foe||foes[e.n%Math.max(1,Math.min(3,foes.length))];
+    const seen=foes.find(o=>sight(e,o))||null;
+    if(seen&&seen!==e.foe)e.cool=Math.max(e.cool,lv.react+Math.random()*.25); // tempo de reação
+    e.foe=seen;
+    // sem alvo à vista: avança pela própria faixa antes de caçar
+    const via={x:e.lane,z:2},flank=!seen&&(e.team==='a'?e.z>8:e.z<-9)&&!blocked(via.x,via.z);
+    const to=seen||(flank?via:foes[e.n%Math.max(1,Math.min(3,foes.length))]);
     e.aim=to?route(e,to):null;
   }
   const o=e.foe&&(e.foe===P||e.foe.hp>0)?e.foe:null,goal=o||e.aim;
@@ -1112,15 +1127,16 @@ function botStep(e,dt){
     if(d>15)chase(e,dx/d,dz/d,2.4*dt,dt);
     else{const s=Math.sin(performance.now()/700+e.n*2)*2*dt;move(e,-dz/d*s,dx/d*s)}
     if((e.cool-=dt)<=0){
-      e.cool=.8+Math.random()*.9;
-      const me=o===P,hit=Math.random()<Math.max(.12,.6-d/60)*(me&&crouch?.6:1)*(me?.85:1);
+      e.cool=(.8+Math.random()*.9)*lv.rest;
+      const me=o===P,hit=Math.random()<lv.aim*Math.max(.12,.6-d/60)*(me&&crouch?.6:1)*(me?.85:1);
       const at=where(e.x,e.z);if(Math.hypot(P.x-e.x,P.z-e.z)<45)gunshot(e.n%2?'rifle':'smg',at.vol*.6,at.pan,at.far);
       const mouth=new THREE.Vector3(e.x+dx/d*.9,height(e.x,e.z)+1.15,e.z+dz/d*.9),aim=me?camera.position.clone():eyeOf(o);aim.y-=.35;
       if(!hit){aim.x+=(Math.random()-.5)*3;aim.y+=Math.random()*.8;aim.z+=(Math.random()-.5)*3}
       flare(mouth);tracer(mouth,aim,e.team==='a'?0x8fd8ff:0xff7a3a);
       if(hit){
         if(me)hurt(11,e);
-        else if(--o.hp<=0){o.die=.9;o.wait=3.5;score[e.team==='a'?0:1]++}
+        else if(--o.hp<=0){o.die=.9;o.wait=3.5;score[e.team==='a'?0:1]++;feed(NAMES[e.n],NAMES[o.n],e.team)}
+        if(me&&P.hp<=0)P.by=NAMES[e.n];
       }
     }
   }
@@ -1133,12 +1149,12 @@ function teamStep(dt){
   }
   if(over)return;
   if(P.hp<=0){ // volta na popa
-    score[1]++;const p=safeSpot('a');
+    score[1]++;mine.d++;feed(P.by||'Granada','Você','e');P.by=null;const p=safeSpot('a');
     Object.assign(P,{x:p.x,z:p.z,y:1,vy:0,hp:P.max,safe:0,rel:0,yaw:0,pitch:0,nades:2});
     for(const id in P.inv){const w=WEAPONS[id];P.inv[id].mag=w.mag;if(id!=='pistol')P.inv[id].res=Math.max(P.inv[id].res,w.res)}
     say('Você foi abatido! De volta na popa',2.5);
   }
-  if(score[0]>=GOAL||score[1]>=GOAL){over=true;say(`${score[0]>=GOAL?'Vitória':'Derrota'}! Azul ${score[0]} × ${score[1]} Vermelho`,99);pause()}
+  if(score[0]>=GOAL||score[1]>=GOAL){over=true;say(`${score[0]>=GOAL?'Vitória':'Derrota'}! Azul ${score[0]} × ${score[1]} Vermelho · você: ${mine.k} abates, ${mine.d} mortes`,99);pause()}
 }
 
 function usable(){
@@ -1264,6 +1280,8 @@ placeAll();
 const quality=()=>{const hi=opt.gfx!=='leve';sun.castShadow=hi;renderer.setPixelRatio(Math.min(devicePixelRatio,hi?1.5:1.1));resize();$('oGfx').textContent=`Gráficos: ${hi?'altos':'leves'}`};
 quality();
 $('oGfx').onclick=()=>{opt.gfx=opt.gfx==='leve'?'alto':'leve';saveOpt();quality();$('oGfx').focus()};
+const botLabel=()=>$('oBot').textContent=`Bots das equipes: ${(LEVELS[opt.bot]||LEVELS.normal).name}`;botLabel();
+$('oBot').onclick=()=>{const l=Object.keys(LEVELS);opt.bot=l[(l.indexOf(opt.bot)+1)%l.length];saveOpt();botLabel();$('oBot').focus()};
 $('oSize').onclick=()=>{opt.size={.85:1,1:1.15,1.15:.85}[opt.size]??1;saveOpt();show('sOpt');$('oSize').focus()};
 $('quit').onclick=backHome;
 $('oMap').onclick=()=>{const l=Object.keys(MAPS).filter(k=>!MAPS[k].team);opt.map=l[(l.indexOf(opt.map)+1)%l.length];saveOpt();mode='waves';reset(ck);$('msg').textContent='';show();$('oMap').focus()};
@@ -1348,7 +1366,7 @@ function damage(e,n,head){
   e.alert=true;e.hp-=n;
   if(mode==='zombie')P.pts+=10;
   if(e.hp>0){mark(false);return}
-  if(mode==='team'){e.wait=3.5;score[0]++}
+  if(mode==='team'){e.wait=3.5;score[0]++;mine.k++;feed('Você',NAMES[e.n],'a')}
   e.die=.9;mark(true);const at=where(e.x,e.z);if(mode==='zombie')moan(.5*at.vol,at.pan,1.6);else tone(260,90,.22,'sawtooth',.12*at.vol,0,at.pan);
   const pts=head?100:60;if(mode==='zombie')P.pts+=pts;
   const p=$('pop');p.textContent=(head?'Na cabeça! ':'Abatido ')+(mode==='zombie'?`+${pts}`:'');clearTimeout(p.t);p.t=setTimeout(()=>p.textContent='',900);
