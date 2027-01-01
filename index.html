@@ -46,6 +46,7 @@ body:not(.touch) .only-desk{display:block}
 #menu button:focus{border-color:#f2a33a;background:#f2a33a;color:#1b1200;outline:none}
 #menu button:disabled{opacity:.45}
 #menu.home{background:linear-gradient(#0b162066,#0b1620cc)}
+#falas{left:12%;right:12%;top:56px;text-align:center;font-size:14px;line-height:1.35;color:#9dff9d;text-shadow:0 1px 3px #000;pointer-events:none}
 #mute{left:0;right:0;top:34px;text-align:center;font-size:13px;color:#ffd54a}
 #scope{inset:0;display:none;background:linear-gradient(#000,#000) 50% 50%/1px 100% no-repeat,linear-gradient(#000,#000) 50% 50%/100% 1px no-repeat,radial-gradient(circle at center,transparent 38vh,#000 39vh)}
 #mark{left:50%;top:50%;width:40px;height:40px;margin:-20px;line-height:40px;text-align:center;font-size:30px;opacity:0}
@@ -63,6 +64,7 @@ body.inhome #mute{top:auto;bottom:4px;z-index:2}
 <div id="mark" class="hud">✕</div>
 <div id="pop" class="hud"></div>
 <div id="dir" class="hud">▲</div>
+<div id="falas" class="hud"></div>
 <div id="msg" class="hud"></div>
 <div id="mute" class="hud" hidden>🔇 Toque na tela uma vez para ligar o som</div>
 <div id="status" class="hud"></div>
@@ -106,6 +108,7 @@ body.inhome #mute{top:auto;bottom:4px;z-index:2}
   <section id="sOpt" hidden>
     <button id="oSens"></button>
     <button id="oSound"></button>
+    <button id="oMusic"></button>
     <button id="oAim"></button>
     <button data-go="sMain">Voltar</button>
   </section>
@@ -315,6 +318,37 @@ function burst(pos,color,n,speed,size=1){
 }
 const muzzle=new THREE.PointLight(0xffc060,0,14);muzzle.position.set(.2,-.1,-1.2);camera.add(muzzle);
 
+// rastros de bala, clarão dos inimigos, fumaça e luz de explosão
+const tracers=Array.from({length:24},()=>{const m=new THREE.Mesh(new THREE.BoxGeometry(.035,.035,1),new THREE.MeshBasicMaterial({color:0xffe9a0,transparent:true,opacity:.85}));m.visible=false;scene.add(m);return {m,life:0}});
+let nextTracer=0;
+function tracer(a,b,color){const t=tracers[nextTracer++%tracers.length];t.life=.07;t.m.visible=true;t.m.material.color.set(color);t.m.position.copy(a).lerp(b,.5);t.m.scale.z=a.distanceTo(b);t.m.lookAt(b)}
+const flashes=Array.from({length:8},()=>{const m=new THREE.Mesh(new THREE.OctahedronGeometry(.28),new THREE.MeshBasicMaterial({color:0xffd24a}));m.visible=false;scene.add(m);return {m,life:0}});
+let nextFlash=0;
+function flare(p){const f=flashes[nextFlash++%flashes.length];f.life=.08;f.m.visible=true;f.m.position.copy(p);f.m.rotation.set(Math.random()*3,Math.random()*3,0);f.m.scale.setScalar(.7+Math.random()*.6)}
+const puffGeo=new THREE.IcosahedronGeometry(.5,0),puffs=Array.from({length:32},()=>{const m=new THREE.Mesh(puffGeo,new THREE.MeshBasicMaterial({color:0x555555,transparent:true,depthWrite:false}));m.visible=false;scene.add(m);return {m,life:0,max:1,size:1}});
+let nextPuff=0;
+function smoke(x,y,z,n,size,life,color){
+  for(let i=0;i<n;i++){
+    const p=puffs[nextPuff++%puffs.length];p.life=p.max=life*(.7+Math.random()*.6);p.size=size*(.6+Math.random()*.8);p.m.visible=true;
+    p.m.material.color.set(color);p.m.position.set(x+(Math.random()-.5)*size,y+Math.random()*size*.5,z+(Math.random()-.5)*size);
+  }
+}
+const boom=new THREE.PointLight(0xff9030,0,40);scene.add(boom);
+function flashBoom(x,y,z){boom.position.set(x,y+1.5,z);boom.intensity=260}
+function fx(dt){
+  for(const t of tracers)if(t.life>0&&(t.life-=dt)<=0)t.m.visible=false;
+  for(const f of flashes)if(f.life>0&&(f.life-=dt)<=0)f.m.visible=false;
+  for(const p of puffs)if(p.life>0){
+    p.life-=dt;const k=1-p.life/p.max;p.m.visible=p.life>0;p.m.position.y+=dt*1.1;p.m.scale.setScalar(p.size*(.5+k*1.6));p.m.material.opacity=Math.max(0,.55*(1-k));
+  }
+  boom.intensity=Math.max(0,boom.intensity-dt*600);
+  for(const e of enemies)if(e.die>0&&e.hp<=0){
+    e.die-=dt;e.g.rotation.x=-Math.min(1,(.9-e.die)*3)*1.5;
+    if(e.die<=0){e.g.visible=false;e.g.rotation.x=0}
+  }
+}
+const calm=e=>{e.die=0;e.g.rotation.order='YXZ';e.g.rotation.x=0};
+
 function drop_(c){const i=solids.indexOf(c);if(i>=0)solids.splice(i,1);c.m.visible=false}
 function breakCrate(c,dmg){
   if(c.hp<=0)return;
@@ -326,7 +360,7 @@ function breakCrate(c,dmg){
 function blast(x,y,z,radius){
   const p=new THREE.Vector3(x,y,z);
   burst(p,0xff8a1e,28,13,3);burst(p,0xffd54a,16,9,2);burst(p,0x333333,12,5,3);
-  noise(.7,.4,500);beep(70,.6,'sawtooth',.2);
+  explosionSound(Math.max(.35,1-Math.hypot(x-P.x,z-P.z)/60));smoke(x,y,z,9,1.6,1.8,0x4a4440);flashBoom(x,y,z);
   const near=o=>Math.hypot(o.x-x,o.z-z);
   shake=Math.max(shake,Math.max(0,1-near(P)/25));
   for(const e of enemies)if(e.hp>0&&near(e)<radius){e.alert=true;damage(e,8,false)}
@@ -383,31 +417,107 @@ const flash=box(.12,.12,.05,0xffe27a,0,.02,-.7,gun);flash.material=new THREE.Mes
 camera.add(gun);
 
 // opções salvas neste aparelho
-const opt={sens:1,sound:true,aim:true,map:'desert'};
+const opt={sens:1,sound:true,music:true,aim:true,map:'desert'};
 try{Object.assign(opt,JSON.parse(localStorage.getItem('duna-opt')))}catch{}
 
 // som: o iPhone só libera o áudio depois de um toque na tela (botão do controle não conta)
-let ac;
+let ac,bus,musicBus,noiseBuf,wind,spoke=false;
 function unlockAudio(){
   try{
     if(navigator.audioSession)navigator.audioSession.type='playback'; // toca mesmo no modo silencioso
     ac??=new (window.AudioContext||window.webkitAudioContext)();
     if(ac.state!=='running')ac.resume().catch(()=>{});
+    if(!bus){
+      const comp=ac.createDynamicsCompressor();comp.connect(ac.destination);
+      bus=ac.createGain();bus.connect(comp);musicBus=ac.createGain();musicBus.gain.value=.3;musicBus.connect(comp);
+      noiseBuf=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate);const a=noiseBuf.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=Math.random()*2-1;
+      const src=ac.createBufferSource(),fl=ac.createBiquadFilter();wind=ac.createGain();src.buffer=noiseBuf;src.loop=true;fl.type='lowpass';fl.frequency.value=320;wind.gain.value=0;
+      src.connect(fl).connect(wind).connect(bus);src.start();
+    }
+    if(!spoke&&window.speechSynthesis){spoke=true;speechSynthesis.speak(new SpeechSynthesisUtterance(' '))}
   }catch{}
 }
 for(const ev of ['pointerdown','pointerup','touchend','click','keydown'])addEventListener(ev,unlockAudio,{capture:true});
-function beep(f,d,type='square',v=.06){
-  if(!ac||!opt.sound)return;const o=ac.createOscillator(),g=ac.createGain();o.type=type;
-  o.frequency.setValueAtTime(f,ac.currentTime);o.frequency.exponentialRampToValueAtTime(f/3,ac.currentTime+d);
-  g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);
-  o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d);
+const audible=()=>bus&&opt.sound&&ac.state==='running';
+function chain(node,v,d,t,pan,dest,attack){
+  const g=ac.createGain(),at=ac.currentTime+t;
+  g.gain.setValueAtTime(attack?.001:v,at);if(attack)g.gain.linearRampToValueAtTime(v,at+attack);g.gain.exponentialRampToValueAtTime(.001,at+d);
+  node.connect(g);
+  if(pan&&ac.createStereoPanner){const p=ac.createStereoPanner();p.pan.value=pan;g.connect(p).connect(dest)}else g.connect(dest);
+}
+// nota que desliza de f até f2
+function tone(f,f2,d,type,v,t=0,pan=0,dest=bus,attack=0){
+  if(!audible())return;const o=ac.createOscillator(),at=ac.currentTime+t;o.type=type;
+  o.frequency.setValueAtTime(f,at);o.frequency.exponentialRampToValueAtTime(Math.max(20,f2),at+d);
+  chain(o,v,d,t,pan,dest,attack);o.start(at);o.stop(at+d+.05);
+}
+// ruído filtrado
+function hiss(d,v,kind,f,t=0,pan=0,f2=0,dest=bus){
+  if(!audible())return;const src=ac.createBufferSource(),fl=ac.createBiquadFilter(),at=ac.currentTime+t;
+  src.buffer=noiseBuf;fl.type=kind;fl.frequency.setValueAtTime(f,at);if(f2)fl.frequency.exponentialRampToValueAtTime(f2,at+d);
+  src.connect(fl);chain(fl,v,d,t,pan,dest);src.start(at,Math.random()*.5);src.stop(at+d+.05);
+}
+const beep=(f,d,type='square',v=.06)=>tone(f,f/3,d,type,v);
+const noise=(d,v,f)=>hiss(d,v,'lowpass',f);
+const SHOT={pistol:{v:.4,body:2000,thump:170,tail:.25},rifle:{v:.45,body:1500,thump:125,tail:.4},smg:{v:.34,body:2600,thump:180,tail:.22},
+  shotgun:{v:.7,body:900,thump:90,tail:.6},sniper:{v:.75,body:1100,thump:70,tail:1}};
+// estalo + corpo + grave + eco; "far" abafa o som de tiros distantes
+function gunshot(id,vol=1,pan=0,far=0){
+  const s=SHOT[id],v=s.v*vol,m=1-far*.75;
+  hiss(.035,v,'highpass',3000*m+300,0,pan);
+  hiss(.15,v,'lowpass',s.body*m+250,0,pan,120);
+  tone(s.thump*2,s.thump*.35,.13,'sine',v,0,pan);
+  hiss(s.tail,v*.25,'lowpass',800*m+150,.08,pan,100);
+}
+// volume e lado de um som vindo de (x,z)
+function where(x,z){
+  const d=Math.hypot(x-P.x,z-P.z),rel=Math.atan2(-(x-P.x),-(z-P.z))-P.yaw;
+  return {vol:Math.max(.18,1-d/55),pan:-Math.sin(rel)*.85,far:Math.min(1,d/45)};
+}
+function explosionSound(vol=1){
+  hiss(1.4,.9*vol,'lowpass',1200,0,0,60);tone(90,25,.9,'sine',.9*vol);hiss(.08,.5*vol,'highpass',2000);
+  for(let i=0;i<6;i++)hiss(.06,.15*vol,'bandpass',600+Math.random()*1800,.2+Math.random()*.7,Math.random()-.5);
+}
+function reloadSound(t){
+  hiss(.05,.25,'bandpass',1800);tone(300,120,.06,'square',.06);
+  hiss(.06,.3,'bandpass',1200,t*.55);tone(220,90,.07,'square',.08,t*.55);
+  hiss(.07,.35,'bandpass',2600,t*.86);tone(500,200,.05,'square',.07,t*.9);
 }
 
-function noise(d,v,f){
-  if(!ac||!opt.sound)return;const n=ac.sampleRate*d|0,buf=ac.createBuffer(1,n,ac.sampleRate),a=buf.getChannelData(0);
-  for(let i=0;i<n;i++)a[i]=(Math.random()*2-1)*(1-i/n)**2;
-  const src=ac.createBufferSource(),fl=ac.createBiquadFilter(),g=ac.createGain();src.buffer=buf;fl.type='lowpass';fl.frequency.value=f;g.gain.value=v;
-  src.connect(fl).connect(g).connect(ac.destination);src.start();
+// trilha sonora gerada na hora: menu, calmaria, combate e zumbis
+let mNext=0,mStep=0;
+const hz=n=>440*2**((n-69)/12),ROOTS=[45,45,41,43];
+function note(n,d,type,v,t,attack=0){tone(hz(n),hz(n),d,type,v,t,0,musicBus,attack)}
+function drum(kind,t,v){
+  if(kind==='k')tone(140,40,.18,'sine',v,t,0,musicBus);
+  else if(kind==='s'){hiss(.14,v*.6,'bandpass',1800,t,0,0,musicBus);tone(220,120,.09,'triangle',v*.4,t,0,musicBus)}
+  else hiss(.04,v,'highpass',7000,t,0,0,musicBus);
+}
+function playStep(mood,i,t){
+  const s=i%16,bar=(i/16|0)%4,r=ROOTS[bar];
+  if(mood==='menu'||mood==='calm'){
+    const v=mood==='menu'?.16:.08;
+    if(!s)for(const n of [r,r+7,r+12,r+15])note(n,2.6,'triangle',v,t,.6);
+    if(mood==='menu'){if([0,6,10].includes(s))note([69,72,76,74,72,71][(bar*3+(s/6|0))%6],.9,'sine',.22,t,.02);if(s===0||s===10)drum('k',t,.4)}
+    else if(s%8===0)drum('k',t,.18);
+  }else if(mood==='combat'){
+    if([0,6,8,10].includes(s))drum('k',t,.75);
+    if(s===4||s===12)drum('s',t,.6);
+    if(s%2===0)drum('h',t,s%4?.14:.08);
+    if(s%2===0)note(r+(s===14?7:0),.14,'sawtooth',.2,t);
+    if(!s&&bar%2===0)for(const n of [r+12,r+19,r+24])note(n,1.1,'sawtooth',.07,t,.15);
+    if(bar===3&&s>=12)drum('s',t,.35);
+  }else{
+    if(!s){note(r-12,3,'sawtooth',.16,t,.8);note(r-6,3,'sawtooth',.08,t,1.2)}
+    if(s===0||s===3)drum('k',t,.6);
+    if(s===8&&Math.random()<.6)note(81+(Math.random()*3|0)*3,1.4,'sine',.07,t,.4);
+  }
+}
+function music(mood){
+  if(!audible()||!opt.music||!mood){if(ac)mNext=0;return}
+  const dur=60/({menu:84,calm:84,combat:126,zombie:76}[mood])/4;
+  if(mNext<ac.currentTime)mNext=ac.currentTime+.05;
+  while(mNext<ac.currentTime+.2){playStep(mood,mStep++,mNext-ac.currentTime);mNext+=dur}
 }
 
 // estado
@@ -431,7 +541,7 @@ function startWave(n){
   enemies.forEach((e,i)=>{
     const k=e.g.children;e.type='gun';e.alert=true;k[4].visible=k[7].visible=true;const shirt=i%3?0x2f3f6b:0x7a2430;
     [0,5,6].forEach(j=>k[j].material.color.set(shirt));k[1].material.color.set(0xd9a37a);
-    e.cover=i%3?null:covers[(i/3|0)%covers.length];e.detour=0;e.hp=i<count?(n>6?4:3):0;e.g.visible=e.hp>0;e.g.scale.y=1;e.peek=false;e.t=Math.random()*2;e.cool=1.5+Math.random();
+    calm(e);e.cover=i%3?null:covers[(i/3|0)%covers.length];e.detour=0;e.hp=i<count?(n>6?4:3):0;e.g.visible=e.hp>0;e.g.scale.y=1;e.peek=false;e.t=Math.random()*2;e.cool=1.5+Math.random();
     if(!e.hp)return;
     for(let k=0;k<60;k++){
       const a=Math.random()*Math.PI*2,d=map.spawn[0]+Math.random()*(map.spawn[1]-map.spawn[0]);e.x=Math.cos(a)*d;e.z=Math.sin(a)*d;
@@ -549,7 +659,7 @@ function base(x,z,lx=0,lz=0){
   give('pistol',false);give('rifle',false);P.w='rifle';
   over=false;crouch=false;eye=1.65;pause2=0;hold=0;timer=0;phase=0;restore();
   pickups.forEach(p=>{p.wait=0;p.m.visible=true});ground.forEach(g=>{g.taken=false;g.m.visible=true});
-  enemies.forEach(e=>{e.hp=0;e.g.visible=false});nades.forEach(n=>{n.t=0;n.m.visible=false});
+  enemies.forEach(e=>{e.hp=0;e.g.visible=false;calm(e)});falar('');nades.forEach(n=>{n.t=0;n.m.visible=false});
   [wreck,rescue,radio,depot,...stations.map(t=>t.g)].forEach(g=>g.visible=false);
   night(false);
 }
@@ -565,6 +675,7 @@ function spawn(type,cx,cz,rmin,rmax,hp,alert=true){
     const a=Math.random()*Math.PI*2,d=rmin+Math.random()*(rmax-rmin);e.x=cx+Math.cos(a)*d;e.z=cz+Math.sin(a)*d;
     if(!blocked(e.x,e.z)&&Math.hypot(e.x-P.x,e.z-P.z)>12)break;
   }
+  calm(e);
   Object.assign(e,{type,hp,alert,cover:null,detour:0,peek:false,t:Math.random()*2,cool:1.5+Math.random()});
   const k=e.g.children,z=type==='zombie',shirt=z?0x4a5a42:type==='runner'?0xc2601d:shirtN++%2?0x2f3f6b:0x7a2430;
   k[0].material.color.set(shirt);k[5].material.color.set(z?0x8fae6a:shirt);k[6].material.color.set(z?0x8fae6a:shirt);
@@ -577,7 +688,20 @@ const STORY=[
   ['Missão 2 · Vila em ruínas','O comando respondeu: o resgate só voa se a milícia ficar sem combustível. O depósito fica numa vila abandonada. Arme uma carga e afaste-se.'],
   ['Missão 3 · Base na neve','A explosão fechou o céu do vale com fumaça. O único ponto de pouso é uma base antiga na montanha. Segure o heliponto até o resgate chegar.']
 ];
+// o aliado no rádio: legenda na tela e voz do próprio aparelho
+let radioT=0,done=new Set();
+function falar(text){
+  $('falas').textContent=text?`🎧 Falcão: ${text}`:'';radioT=text?3+text.length*.06:0;
+  try{
+    window.speechSynthesis?.cancel();if(!text||!opt.sound)return;
+    hiss(.15,.2,'bandpass',2000);tone(1200,1200,.08,'square',.06);
+    const u=new SpeechSynthesisUtterance(text);u.lang='pt-BR';u.rate=1.15;u.pitch=.8;window.speechSynthesis?.speak(u);
+  }catch{}
+}
+const once=(k,cond,run)=>{if(cond&&!done.has(k)){done.add(k);run()}};
+function wavePush(n,type,x,z,rmin=14,rmax=26){for(let i=0;i<n;i++)spawn(type,x,z,rmin,rmax,type==='runner'?2:3)}
 function startMission(){
+  done=new Set();
   mode='camp';useMap(['desert','vila','neve'][mission]);
   if(mission===0){base(6,40,RADIO.x,RADIO.z);wreck.visible=radio.visible=true;for(let i=0;i<6;i++)spawn('gun',RADIO.x,RADIO.z,3,10,3,false)}
   else if(mission===1){
@@ -625,47 +749,74 @@ function usable(){
   const d=o=>Math.hypot(o.x-P.x,o.z-P.z);
   if(mode==='zombie'){const t=stations.find(o=>d(o)<2.4);return t&&{text:`${t.name} (${t.cost})`,buy:t}}
   if(mode!=='camp')return null;
-  if(mission===0&&d(RADIO)<3)return{text:'Segure para pegar o rádio',time:1.5};
-  if(mission===1&&phase===0&&d(DEPOT)<4)return{text:'Segure para armar a carga',time:2};
+  if(mission===0&&phase===2&&d(RADIO)<3)return{text:'Segure para pegar o rádio',time:1.5};
+  if(mission===1&&phase<2&&d(DEPOT)<4)return{text:'Segure para armar a carga',time:2};
   if(mission===2&&phase===1&&d({x:0,z:-18})<5)return{text:'Segure para embarcar',time:1};
   return null;
 }
 function useDone(){
-  if(mission===1){phase=1;timer=6;say('Carga armada. Afaste-se!',3);beep(900,.4,'square',.1)}
-  else missionDone();
+  if(mission===0){
+    phase=3;beep(900,.4,'square',.1);falar('Recebi o seu sinal! Mas eles também ouviram. Reforços chegando, aguente firme!');
+    wavePush(4,'gun',RADIO.x,RADIO.z);wavePush(3,'runner',RADIO.x,RADIO.z,18,28);
+  }else if(mission===1){
+    phase=2;timer=25;spawnT=2;beep(900,.4,'square',.1);falar('Carga armada. O detonador precisa de vinte e cinco segundos. Não deixe ninguém chegar perto!');
+  }else missionDone();
 }
 function modeStep(dt,held){
-  const alive=enemies.filter(e=>e.hp>0).length;
   if(nearUse?.buy){if(held&&!prevUse)buy(nearUse.buy)}
   else if(nearUse&&held){if((hold+=dt)>=nearUse.time){hold=0;useDone();if(!running)return}}
   else hold=0;
   prevUse=held;
+  const alive=enemies.filter(e=>e.hp>0).length; // conta depois do uso, que pode trazer reforços
   if(mode==='zombie'){
     if(left>0&&(spawnT-=dt)<=0&&alive<Math.min(5+zround*2,MAX)){spawn('zombie',P.x,P.z,18,32,2+Math.floor(zround*.8));left--;spawnT=Math.max(.4,2-zround*.15)}
     else if(left<=0&&alive===0){
       if(pause2<=0){pause2=7;if(zround>zbest){zbest=zround;save('duna-zbest',zbest)}say(`Rodada ${zround} vencida`,3)}
       else if((pause2-=dt)<=0)zRound(zround+1);
     }
-  }else if(mode==='camp'){
-    if(mission===0){goalPos=RADIO;if(phase===0&&Math.hypot(P.x-RADIO.x,P.z-RADIO.z)<18){phase=1;say('Eles vêm correndo!',2);for(let i=0;i<3;i++)spawn('runner',RADIO.x,RADIO.z,8,14,2)}}
-    if(mission===1){
-      goalPos=phase?null:DEPOT;
-      if(phase===1&&(timer-=dt)<=0){
-        phase=2;
-        for(let i=0;i<5;i++){const p=new THREE.Vector3(DEPOT.x+(i-2)*2,height(DEPOT.x,DEPOT.z)+2,DEPOT.z-2.5);burst(p,i%2?0xff8a1e:0xffd54a,18,18,5)}
-        noise(1.4,.6,400);shake=1.5;depot.visible=false;
-        for(const e of enemies)if(e.hp>0&&Math.hypot(e.x-DEPOT.x,e.z-DEPOT.z)<16){e.hp=0;e.g.visible=false}
-        if(Math.hypot(P.x-DEPOT.x,P.z-DEPOT.z)<11)P.hp-=60;
-        timer=3;
-      }else if(phase===2&&(timer-=dt)<=0&&P.hp>0){missionDone();return}
-    }
-    if(mission===2){
-      if(phase===0){
-        timer-=dt;goalPos=null;
-        if((spawnT-=dt)<=0&&alive<9){spawn(Math.random()<.3?'runner':'gun',0,0,30,48,2);spawnT=3}
-        if(timer<=0){phase=1;rescue.visible=true;say('O resgate chegou! Vá até o helicóptero.',4)}
-      }else{goalPos={x:0,z:-18};rescue.userData.rotor.rotation.y+=dt*18}
-    }
+    return;
+  }
+  if(mode!=='camp')return;
+  const to=o=>Math.hypot(P.x-o.x,P.z-o.z);
+  if(mission===0){
+    goalPos=phase===0||phase===2?RADIO:null;
+    once('oi',true,()=>falar('Falcão na escuta. O acampamento deles fica adiante. Siga a seta e fique atento.'));
+    once('emboscada',phase===0&&to(RADIO)<55,()=>{falar('Emboscada! Eles estão vindo de perto!');wavePush(3,'runner',P.x,P.z,14,20)});
+    if(phase===0&&to(RADIO)<28){phase=1;falar('Acampamento à vista. Limpe a área antes de pegar o rádio.')}
+    if(phase===1&&alive===0){phase=2;falar('Área limpa. Pegue o rádio.')}
+    if(phase===3&&alive===0){phase=4;timer=4;falar('Excelente. Agora temos contato. Prepare-se para a próxima.')}
+    if(phase===4&&(timer-=dt)<=0){missionDone();return}
+  }else if(mission===1){
+    goalPos=phase<2?DEPOT:null;
+    once('oi',true,()=>falar('A vila parece vazia, mas não se engane. O depósito fica do outro lado.'));
+    once('emboscada',phase===0&&P.x>-14,()=>{falar('Movimento nas casas! Cuidado!');wavePush(4,'runner',P.x+8,P.z,6,14)});
+    if(phase===0&&to(DEPOT)<20){phase=1;falar('Ali está o depósito. Chegue perto e arme a carga.')}
+    if(phase===2){
+      if((spawnT-=dt)<=0&&alive<8){wavePush(2,Math.random()<.5?'runner':'gun',DEPOT.x,DEPOT.z,18,30);spawnT=5}
+      once('meio',timer<12,()=>falar('Metade do tempo. Você está indo bem!'));
+      if((timer-=dt)<=0){phase=3;timer=7;falar('Vai explodir! Sai daí agora!')}
+    }else if(phase===3){
+      if(Math.ceil(timer)!==Math.ceil(timer-dt))beep(1000,.1,'square',.1);
+      if((timer-=dt)<=0){
+        phase=4;timer=4;
+        for(let i=0;i<5;i++){const p=new THREE.Vector3(DEPOT.x+(i-2)*2,height(DEPOT.x,DEPOT.z)+2,DEPOT.z-2.5);burst(p,i%2?0xff8a1e:0xffd54a,18,18,5);smoke(p.x,p.y,p.z,5,3,3.5,0x2a2626)}
+        explosionSound(1);flashBoom(DEPOT.x,height(DEPOT.x,DEPOT.z),DEPOT.z);shake=1.5;depot.visible=false;
+        for(const e of enemies)if(e.hp>0&&Math.hypot(e.x-DEPOT.x,e.z-DEPOT.z)<16){e.hp=0;e.die=.9}
+        if(to(DEPOT)<11)P.hp-=60;
+        falar('Que fogos! O combustível deles acabou.');
+      }
+    }else if(phase===4&&(timer-=dt)<=0&&P.hp>0){missionDone();return}
+  }else{
+    if(phase===0){
+      timer-=dt;goalPos=null;
+      if((spawnT-=dt)<=0&&alive<9){spawn(Math.random()<.3?'runner':'gun',0,0,30,48,2);spawnT=3}
+      once('oi',true,()=>falar('O helicóptero leva noventa segundos. Segure o heliponto!'));
+      once('alerta',timer<70,()=>falar('Tem um grupo grande descendo a montanha. Se proteja!'));
+      once('ataque',timer<62,()=>{wavePush(4,'runner',0,-18,26,34);wavePush(2,'gun',0,-18,30,40)});
+      once('carga',timer<45,()=>{falar('Lançando suprimentos: munição, granadas e curativos.');ammoUp(1);P.nades=3;P.hp=P.max;beep(600,.25,'sine',.15);say('Suprimentos recebidos',2)});
+      once('final',timer<22,()=>{falar('Ataque final! Aguenta só mais um pouco!');wavePush(5,'runner',0,-18,24,34);wavePush(3,'gun',0,-18,28,40)});
+      if(timer<=0){phase=1;rescue.visible=true;say('O resgate chegou! Vá até o helicóptero.',4);falar('Cheguei! Corre para o helicóptero!')}
+    }else{goalPos={x:0,z:-18};rescue.userData.rotor.rotation.y+=dt*18}
   }
 }
 function goalText(){
@@ -679,7 +830,10 @@ function goalText(){
   }
   if(mode==='zombie')return `Rodada ${zround} · Zumbis: ${alive.length+left} · ${P.pts} pontos${tip}`;
   if(mode==='camp'){
-    const t=mission===0?'Recupere o rádio':mission===1?(phase===0?'Arme a carga no depósito':phase===1?`Afaste-se! ${Math.ceil(timer)}`:'Depósito destruído'):(phase===0?`Resgate em ${Math.ceil(timer)}s`:'Embarque no helicóptero');
+    const n=alive.length,s=Math.max(0,Math.ceil(timer));
+    const t=mission===0?['Chegue ao acampamento',`Limpe o acampamento (${n})`,'Pegue o rádio',`Sobreviva aos reforços (${n})`,'Missão cumprida'][phase]
+      :mission===1?['Avance até o depósito','Arme a carga',`Defenda a carga: ${s}s`,`Afaste-se! ${s}`,'Depósito destruído'][phase]
+      :(phase===0?`Resgate em ${s}s`:'Embarque no helicóptero');
     return t+tip;
   }
   return pause2>0?`Próxima onda em ${Math.ceil(pause2)} · Recorde: ${best}`:`Onda ${wave} · Inimigos: ${alive.length} · Recorde: ${best}${tip}`;
@@ -698,7 +852,7 @@ function show(id='sMain'){
   $('camp').textContent=mission?`Campanha · missão ${mission+1} de 3`:'Campanha';$('restart').hidden=!mission;
   $('sub').textContent=id==='sCtrl'?'Controles':id==='sOpt'?'Opções':home?(best||zbest?`Recordes: onda ${best} · rodada ${zbest}`:'Sobreviva'):over?$('msg').textContent:'Jogo pausado';
   $('oSens').textContent=`Sensibilidade da mira: ${Math.round(opt.sens*100)}%`;
-  $('oSound').textContent=`Som: ${opt.sound?'ligado':'desligado'}`;
+  $('oSound').textContent=`Som: ${opt.sound?'ligado':'desligado'}`;$('oMusic').textContent=`Música: ${opt.music?'ligada':'desligada'}`;
   document.body.classList.toggle('inhome',home);
   items()[0]?.focus();
 }
@@ -706,6 +860,7 @@ const saveOpt=()=>{try{localStorage.setItem('duna-opt',JSON.stringify(opt))}catc
 $('menu').querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>show(b.dataset.go));
 $('oSens').onclick=()=>{opt.sens=opt.sens>=1.5?.5:+(opt.sens+.25).toFixed(2);saveOpt();show('sOpt');$('oSens').focus()};
 $('oSound').onclick=()=>{opt.sound=!opt.sound;saveOpt();show('sOpt');$('oSound').focus()};
+$('oMusic').onclick=()=>{opt.music=!opt.music;saveOpt();show('sOpt');$('oMusic').focus()};
 $('quit').onclick=backHome;
 $('oMap').onclick=()=>{const l=Object.keys(MAPS);opt.map=l[(l.indexOf(opt.map)+1)%l.length];saveOpt();mode='waves';reset(ck);$('msg').textContent='';show();$('oMap').focus()};
 $('oAim').onclick=()=>{opt.aim=!opt.aim;saveOpt();show('sOpt');$('oAim').focus()};
@@ -713,7 +868,7 @@ $('camp').onclick=()=>{startMission();$('msg').textContent='';briefing()};
 $('restart').onclick=()=>{mission=0;save('duna-camp',0);startMission();$('msg').textContent='';briefing()};
 $('go').onclick=()=>{say(STORY[mission][0],3);start()};
 $('zombie').onclick=()=>{startZombie();start()};
-function pause(){if(!running)return;running=false;home=false;release();document.exitPointerLock?.();$('menu').style.display='flex';show()}
+function pause(){if(!running)return;running=false;window.speechSynthesis?.cancel();home=false;release();document.exitPointerLock?.();$('menu').style.display='flex';show()}
 // navegação do menu pelo controle
 let padNav=0;
 function menuPad(pad){
@@ -775,19 +930,20 @@ function trace(d,range){
   return {e:best,head,solid:best?null:solid,point:bd<range||wd<range?camera.position.clone().addScaledVector(d,bd):null};
 }
 function hurt(n,from){
+  hiss(.12,.4,'lowpass',500);tone(160,60,.18,'sine',.35);
   P.hp-=n;P.safe=0;$('hurt').style.opacity=1;setTimeout(()=>$('hurt').style.opacity=0,200);
   const a=-(Math.atan2(-(from.x-P.x),-(from.z-P.z))-P.yaw),d=$('dir');
   d.style.opacity=1;d.style.transform=`rotate(${a}rad) translateY(-70px)`;clearTimeout(d.t);d.t=setTimeout(()=>d.style.opacity=0,600);
 }
 function mark(kill){
   const m=$('mark');m.style.color=kill?'#ff4b3e':'#fff';m.style.opacity=1;clearTimeout(m.t);m.t=setTimeout(()=>m.style.opacity=0,kill?260:110);
-  beep(kill?500:900,kill?.14:.06,'triangle',kill?.12:.06);
+  if(kill){tone(900,700,.07,'triangle',.18);tone(1350,900,.12,'triangle',.16,.06)}else hiss(.04,.22,'highpass',3500);
 }
 function damage(e,n,head){
   e.alert=true;e.hp-=n;
   if(mode==='zombie')P.pts+=10;
   if(e.hp>0){mark(false);return}
-  e.g.visible=false;mark(true);
+  e.die=.9;mark(true);const at=where(e.x,e.z);tone(260,90,.22,'sawtooth',.12*at.vol,0,at.pan);
   const pts=head?100:60;if(mode==='zombie')P.pts+=pts;
   const p=$('pop');p.textContent=(head?'Na cabeça! ':'Abatido ')+(mode==='zombie'?`+${pts}`:'');clearTimeout(p.t);p.t=setTimeout(()=>p.textContent='',900);
 }
@@ -809,7 +965,7 @@ function stepNades(dt){
 }
 // faca
 function knife(){
-  if(P.cool>0)return;P.cool=.6;P.rel=0;P.stab=.25;noise(.12,.2,3000);
+  if(P.cool>0)return;P.cool=.6;P.rel=0;P.stab=.25;hiss(.16,.4,'bandpass',900,0,0,4000);
   const f={x:-Math.sin(P.yaw),z:-Math.cos(P.yaw)};
   const e=enemies.find(e=>{const dx=e.x-P.x,dz=e.z-P.z,d=Math.hypot(dx,dz);return e.hp>0&&d<2.4&&(dx*f.x+dz*f.z)/(d||1)>.5});
   if(e){burst(new THREE.Vector3(e.x,height(e.x,e.z)+1.2,e.z),0xb01818,8,4);damage(e,20,false)}
@@ -827,14 +983,21 @@ function aimTarget(max){
 }
 function shoot(ads){
   const w=WEAPONS[P.w],am=P.inv[P.w];
-  if(am.mag<=0){reload();return}
-  am.mag--;P.cool=w.cool;P.kick=w.kick;beep(w.f,w.pellets>1?.3:.12,'square',.07);noise(w.f<100?.35:.12,w.f<100?.35:.2,w.f<100?1400:2600);
+  if(am.mag<=0){if(am.res<=0){P.cool=.35;hiss(.04,.3,'highpass',2500)}reload();return}
+  am.mag--;P.cool=w.cool;P.kick=w.kick;gunshot(P.w);
+  if(P.w==='shotgun'||P.w==='sniper'){hiss(.05,.25,'bandpass',1500,w.cool*.45);hiss(.06,.3,'bandpass',2400,w.cool*.65)}
+  hiss(.03,.07,'highpass',6000,.28,.5);
+  const right=new THREE.Vector3(1,0,0).applyEuler(camera.rotation),fwd=new THREE.Vector3(0,0,-1).applyEuler(camera.rotation);
+  const muzzleAt=camera.position.clone().addScaledVector(fwd,1.1).addScaledVector(right,ads?0:.2);muzzleAt.y-=.14;
+  burst(camera.position.clone().addScaledVector(fwd,.7).addScaledVector(right,.3).setY(camera.position.y-.2),0xd4a024,1,3,.5);
   shake=Math.max(shake,w.kick*.15);
   const spread=(ads?w.ads:w.spread)*(!ads&&crouch?.5:1);
   for(let i=0;i<w.pellets;i++){
     const d=new THREE.Vector3(0,0,-1).applyEuler(camera.rotation);
     d.x+=(Math.random()-.5)*spread;d.y+=(Math.random()-.5)*spread;d.z+=(Math.random()-.5)*spread;d.normalize();
     const {e,head,solid,point}=trace(d,w.range);
+    if(i<3)tracer(muzzleAt,point||camera.position.clone().addScaledVector(d,w.range),0xffe9a0);
+    if(point&&!e&&i<3)smoke(point.x,point.y,point.z,1,.3,.5,0xb8a888);
     if(!e){
       if(solid?.barrel)explode(solid);
       else if(solid?.m){burst(point,0xb98a50,3,4);breakCrate(solid,1)}
@@ -846,7 +1009,7 @@ function shoot(ads){
 }
 function reload(){
   const w=WEAPONS[P.w],am=P.inv[P.w];
-  if(P.rel<=0&&am.mag<w.mag&&am.res>0){P.rel=w.reload*P.fast;beep(140,.2,'sawtooth')}
+  if(P.rel<=0&&am.mag<w.mag&&am.res>0){P.rel=w.reload*P.fast;reloadSound(P.rel)}
 }
 
 function step(dt,pad){
@@ -874,7 +1037,7 @@ function step(dt,pad){
   move(P,(mx*c+my*s)*sp,(my*c-mx*s)*sp);
   const floor=height(P.x,P.z);
   if((b(0)||keys.Space||touch.jump)&&P.y<=floor+.05){if(crouch)crouch=false;else P.vy=6}
-  P.vy-=18*dt;P.y+=P.vy*dt;if(P.y<floor){P.y=floor;P.vy=0}
+  P.vy-=18*dt;P.y+=P.vy*dt;if(P.y<floor){if(P.vy<-4){hiss(.12,.3,'lowpass',400);tone(110,50,.1,'sine',.25)}P.y=floor;P.vy=0}
   eye+=((crouch?.9:1.65)-eye)*Math.min(1,dt*12);
   camera.position.set(P.x,P.y+eye,P.z);camera.rotation.set(P.pitch,P.yaw,0);
   camera.fov+=((ads?w.fov:75)-camera.fov)*Math.min(1,dt*12);camera.updateProjectionMatrix();
@@ -905,6 +1068,11 @@ function step(dt,pad){
   if(P.inv[P.w].mag===0&&P.rel<=0&&P.cool<=0)reload();
   // balanço ao andar, arma abaixada ao correr, golpe de faca
   const moving=Math.hypot(mx,my)>.2;P.bob=(P.bob||0)+(moving?dt*(run?13:8):0);P.stab=Math.max(0,(P.stab||0)-dt);
+  const foot=Math.floor(P.bob/Math.PI);
+  if(foot!==P.foot){P.foot=foot;if(moving&&P.y<=floor+.1)hiss(crouch?.06:.1,crouch?.07:run?.24:.16,map===MAPS.neve?'bandpass':'lowpass',map===MAPS.neve?2200:600,0,foot%2?.15:-.15)}
+  if(P.hp<35&&(P.beat=(P.beat||0)-dt)<=0){P.beat=.9;tone(70,45,.12,'sine',.5);tone(65,40,.12,'sine',.35,.2)}
+  if(mode==='zombie'&&Math.random()<dt*1.2){const l=enemies.filter(e=>e.hp>0);if(l.length){const z=l[Math.random()*l.length|0],at=where(z.x,z.z),f=70+Math.random()*60;tone(f*1.6,f,.8,'sawtooth',.14*at.vol,0,at.pan,bus,.2)}}
+  if(mode==='camp'&&mission===2&&phase===1&&(P.chop=(P.chop||0)-dt)<=0){P.chop=.13;const at=where(0,-18);hiss(.09,.5*at.vol,'lowpass',260,0,at.pan);tone(75,45,.08,'sine',.3*at.vol,0,at.pan)}
   const sway=moving&&!ads?Math.sin(P.bob)*.012:0,scoped=ads&&w.fov<20;
   $('scope').style.display=scoped&&camera.fov<30?'block':'none';$('cross').style.display=scoped?'none':'';
   gun.visible=!(scoped&&camera.fov<30);
@@ -923,7 +1091,7 @@ function step(dt,pad){
     if(!over&&e.alert&&e.type!=='gun'){
       if(d>1.3)chase(e,dx/d,dzz/d,(e.type==='runner'?4.6:Math.min(4.4,1.7+zround*.22))*dt,dt);
       e.cool-=dt;
-      if(d<1.6&&e.cool<=0){e.cool=1.1;hurt(18,e);shake=Math.max(shake,.4);beep(110,.2,'sawtooth',.1)}
+      if(d<1.6&&e.cool<=0){e.cool=1.1;hurt(18,e);shake=Math.max(shake,.4);const at=where(e.x,e.z);tone(170,60,.3,'sawtooth',.25,0,at.pan)}
       e.g.rotation.y=Math.atan2(dx,dzz);
     }else if(!over&&e.alert){
       const from=new THREE.Vector3(e.x,y+1.5,e.z),dir=camera.position.clone().sub(from),dist=dir.length();dir.normalize();
@@ -943,8 +1111,13 @@ function step(dt,pad){
       e.g.scale.y=crouched?.6:1;
       e.cool-=dt;
       if(canFire&&e.cool<=0){
-        e.cool=1.1+Math.random()*.9;beep(130,.15,'sawtooth',.05);
-        if(Math.random()<Math.max(.15,.75-dist/45)*(crouch?.6:1)*(dist>20?.6:1)){hurt(9,e)}
+        e.cool=1.1+Math.random()*.9;
+        const at=where(e.x,e.z),hit=Math.random()<Math.max(.15,.75-dist/45)*(crouch?.6:1)*(dist>20?.6:1);
+        gunshot(wave%2?'rifle':'smg',at.vol*.85,at.pan,at.far);
+        const mouth=new THREE.Vector3(e.x+dx/d*.9,y+1.15*e.g.scale.y,e.z+dzz/d*.9),aim=camera.position.clone();aim.y-=.35;
+        if(!hit){aim.x+=(Math.random()-.5)*3;aim.z+=(Math.random()-.5)*3;aim.y+=Math.random()*.8;hiss(.18,.22,'bandpass',3200,.03,Math.random()<.5?-.8:.8,900)}
+        flare(mouth);tracer(mouth,aim,0xff7a3a);
+        if(hit)hurt(9,e);
       }
       e.g.rotation.y=Math.atan2(dx,dzz);
     }
@@ -988,7 +1161,7 @@ function boot(saved){
     const st=!!pad?.buttons[9]?.pressed;
     if(st&&!prevStart){running?pause():start();if(running)padNav=0}
     prevStart=st;
-    if(running){step(dt,pad);if(msgT>0&&(msgT-=dt)<=0)$('msg').textContent='';padNav=3}
+    if(running){if(radioT>0&&(radioT-=dt)<=0)$('falas').textContent='';step(dt,pad);if(msgT>0&&(msgT-=dt)<=0)$('msg').textContent='';padNav=3}
     else{
       menuPad(pad);
       // na tela inicial a câmera gira em volta das ruínas
@@ -997,6 +1170,9 @@ function boot(saved){
       gun.visible=!home;
     }
     $('mute').hidden=!opt.sound||ac?.state==='running';
+    if(wind)wind.gain.value=opt.sound&&running?(map===MAPS.neve?.12:.05):0;
+    music(home?'menu':!running?null:mode==='zombie'?'zombie':enemies.some(e=>e.hp>0&&e.alert&&Math.hypot(e.x-P.x,e.z-P.z)<38)?'combat':'calm');
+    if(running||home)fx(dt);
     snow(dt);hud();renderer.render(scene,camera);
   });
 }
