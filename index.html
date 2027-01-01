@@ -23,9 +23,18 @@ canvas{display:block}
 #cross.hit{border-color:#ff4b3e;transform:scale(1.4)}
 #msg{left:0;right:0;top:32%;text-align:center;font-size:18px}
 #hurt{inset:0;background:radial-gradient(transparent 45%,#b00 140%);opacity:0;transition:opacity .25s}
-.tb{position:fixed;width:58px;height:58px;border-radius:50%;border:2px solid #fff8;background:#0006;color:#fff;font:600 11px system-ui;display:none}
+.tb{position:fixed;width:62px;height:62px;border-radius:50%;border:2px solid #fff8;background:#0005;color:#fff;font:600 11px system-ui;display:none;touch-action:none}
+.tb.on{background:#f2a33acc;color:#1b1200}
 .touch .tb{display:block}
+.touch .tb[hidden]{display:none}
 .touch #status{left:50%;transform:translateX(-50%)}
+.stick{position:fixed;width:110px;height:110px;margin:-55px;border-radius:50%;border:2px solid #fff6;pointer-events:none;display:none}
+#knob{width:48px;height:48px;margin:-24px;background:#fff8}
+#turn{left:0;right:0;bottom:45%;text-align:center;display:none}
+@media (orientation:portrait){.touch #turn{display:block}}
+.only-touch,.only-desk{display:none}
+.touch .only-touch{display:block}
+body:not(.touch) .only-desk{display:block}
 #menu{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:#0b1620e6;text-align:center;padding:16px;overflow:auto}
 #menu h1{font-size:30px}
 #menu p{max-width:460px;line-height:1.45;opacity:.9}
@@ -38,16 +47,21 @@ canvas{display:block}
 <div id="cross" class="hud"></div>
 <div id="msg" class="hud"></div>
 <div id="status" class="hud"></div>
-<button class="tb" id="bFire" style="right:24px;bottom:70px">TIRO</button>
-<button class="tb" id="bJump" style="right:96px;bottom:24px">PULO</button>
-<button class="tb" id="bSwap" style="right:168px;bottom:100px">TROCAR</button>
-<button class="tb" id="bCrouch" style="right:168px;bottom:24px">AGACH.</button>
-<button class="tb" id="bReload" style="right:96px;bottom:100px">RECAR.</button>
+<div id="base" class="stick"></div><div id="knob" class="stick"></div>
+<div id="turn" class="hud">Vire o celular na horizontal</div>
+<button class="tb" id="bFire" style="right:22px;bottom:74px;width:82px;height:82px">TIRO</button>
+<button class="tb" id="bAim" style="right:116px;bottom:108px">MIRA</button>
+<button class="tb" id="bJump" style="right:116px;bottom:24px">PULO</button>
+<button class="tb" id="bCrouch" style="right:192px;bottom:24px">AGACH.</button>
+<button class="tb" id="bReload" style="right:32px;bottom:170px">RECAR.</button>
+<button class="tb" id="bSwap" style="right:192px;bottom:102px" hidden>TROCAR</button>
+<button class="tb" id="bPause" style="right:12px;top:34px;width:44px;height:44px">❚❚</button>
 <div id="menu">
   <h1>Ilha FPS</h1>
   <p id="sub">Modo ondas: sobreviva nas ruínas do deserto. Cada onda traz mais inimigos.</p>
   <p><b>Controle:</b> analógicos andam e olham · R2 atira · L2 mira · ✕/A pula · ○/B agacha · ▢/X recarrega · △/Y troca de arma · L1 ou L3 corre · Options pausa</p>
-  <p><b>Toque:</b> arraste à esquerda para andar, à direita para olhar.</p>
+  <p class="only-touch"><b>Na tela:</b> arraste à esquerda para andar (até o fim para correr) e à direita para olhar. Dá para arrastar em cima do botão TIRO para mirar enquanto atira.</p>
+  <p class="only-desk"><b>Teclado e mouse:</b> WASD anda · mouse olha · clique atira · botão direito mira · Espaço pula · C agacha · R recarrega · Q troca · Shift corre · Esc pausa</p>
   <button id="play">Jogar</button>
   <button id="fresh" hidden>Recomeçar do início</button>
 </div>
@@ -199,29 +213,52 @@ function startWave(n){
 }
 
 // entrada
-const keys={},touch={mx:0,my:0,lx:0,ly:0,fire:false,jump:false,reload:false,crouch:false,swap:false};
+const keys={},touch={mx:0,my:0,lx:0,ly:0,fire:false,jump:false,reload:false,crouch:false,swap:false,aim:false,run:false};
 let prevSwap=false;
 let crouch=false,prevCrouch=false,eye=1.65;
+const cv=renderer.domElement,fine=matchMedia('(pointer:fine)').matches;
 addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Escape')pause()});
 addEventListener('keyup',e=>keys[e.code]=false);
 const fingers=new Map();
-renderer.domElement.addEventListener('pointerdown',e=>{
-  if(e.pointerType==='mouse'){touch.fire=true;return}
-  fingers.set(e.pointerId,{left:e.clientX<innerWidth/2,x:e.clientX,y:e.clientY,ox:e.clientX,oy:e.clientY});
+function stick(f){
+  for(const id of ['base','knob'])$(id).style.display=f?'block':'none';
+  if(!f)return;
+  const dx=f.x-f.ox,dy=f.y-f.oy,k=Math.min(1,55/(Math.hypot(dx,dy)||1));
+  $('base').style.left=f.ox+'px';$('base').style.top=f.oy+'px';
+  $('knob').style.left=f.ox+dx*k+'px';$('knob').style.top=f.oy+dy*k+'px';
+}
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+cv.addEventListener('pointerdown',e=>{
+  if(e.pointerType==='mouse'){
+    if(!document.pointerLockElement)cv.requestPointerLock?.()?.catch?.(()=>{});
+    if(e.button===2)touch.aim=true;else touch.fire=true;return;
+  }
+  document.body.classList.add('touch');
+  const left=e.clientX<innerWidth/2&&![...fingers.values()].some(f=>f.left);
+  const f={left,x:e.clientX,y:e.clientY,ox:e.clientX,oy:e.clientY};fingers.set(e.pointerId,f);if(left)stick(f);
 });
+addEventListener('mousemove',e=>{if(document.pointerLockElement){touch.lx+=e.movementX*.5;touch.ly+=e.movementY*.5}});
+document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockElement)pause()});
 addEventListener('pointermove',e=>{
   const f=fingers.get(e.pointerId);if(!f)return;
-  if(f.left){touch.mx=Math.max(-1,Math.min(1,(e.clientX-f.ox)/55));touch.my=Math.max(-1,Math.min(1,(e.clientY-f.oy)/55))}
-  else{touch.lx+=e.clientX-f.x;touch.ly+=e.clientY-f.y}
-  f.x=e.clientX;f.y=e.clientY;
+  const dx=e.clientX-f.x,dy=e.clientY-f.y;f.x=e.clientX;f.y=e.clientY;
+  if(f.left){
+    const x=(f.x-f.ox)/55,y=(f.y-f.oy)/55;touch.run=Math.hypot(x,y)>1.5;
+    touch.mx=Math.max(-1,Math.min(1,x));touch.my=Math.max(-1,Math.min(1,y));stick(f);
+  }else{touch.lx+=dx;touch.ly+=dy}
 });
-function lift(e){if(e.pointerType==='mouse')touch.fire=false;const f=fingers.get(e.pointerId);if(f?.left)touch.mx=touch.my=0;fingers.delete(e.pointerId)}
+function lift(e){
+  if(e.pointerType==='mouse'){if(e.button===2)touch.aim=false;else touch.fire=false}
+  const f=fingers.get(e.pointerId);if(f?.left){touch.mx=touch.my=0;touch.run=false;stick(null)}fingers.delete(e.pointerId);
+}
 addEventListener('pointerup',lift);addEventListener('pointercancel',lift);
 for(const [id,k] of [['bFire','fire'],['bJump','jump'],['bReload','reload'],['bCrouch','crouch'],['bSwap','swap']]){
   const b=$(id);
-  b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);touch[k]=true});
-  for(const ev of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,()=>touch[k]=false);
+  b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);touch[k]=true;if(k==='fire')fingers.set(e.pointerId,{x:e.clientX,y:e.clientY})});
+  for(const ev of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,e=>{touch[k]=false;fingers.delete(e.pointerId)});
 }
+$('bAim').addEventListener('pointerdown',e=>{e.preventDefault();touch.aim=!touch.aim;$('bAim').classList.toggle('on',touch.aim)});
+$('bPause').addEventListener('pointerdown',e=>{e.preventDefault();pause()});
 if(matchMedia('(pointer:coarse)').matches)document.body.classList.add('touch');
 
 let padBlocked=false,prevStart=false;
@@ -232,11 +269,15 @@ function readPad(){
 }
 const dz=v=>Math.abs(v)<.15?0:(v-Math.sign(v)*.15)/.85;
 
-function pause(){if(!running)return;running=false;$('menu').style.display='flex';$('sub').textContent=over?$('msg').textContent:'Jogo pausado.';$('play').textContent=over?`Tentar a onda ${wave} de novo`:'Continuar'}
+function release(){
+  fingers.clear();stick(null);for(const k in touch)touch[k]=typeof touch[k]==='number'?0:false;$('bAim').classList.remove('on');
+}
+function pause(){if(!running)return;running=false;release();document.exitPointerLock?.();$('menu').style.display='flex';$('sub').textContent=over?$('msg').textContent:'Jogo pausado.';$('play').textContent=over?`Tentar a onda ${wave} de novo`:'Continuar'}
 function start(){
   ac??=new (window.AudioContext||window.webkitAudioContext)();ac.resume?.().catch(()=>{});
   if(over)reset(ck);
   running=true;$('menu').style.display='none';
+  if(fine&&!readPad())cv.requestPointerLock?.()?.catch?.(()=>{});
 }
 $('play').onclick=start;
 $('fresh').onclick=()=>{setCk(null);reset();start()};
@@ -297,7 +338,7 @@ function reload(){
 
 function step(dt,pad){
   const b=i=>pad?.buttons[i]?.value>.4||false,ax=i=>dz(pad?.axes[i]||0);
-  const ads=b(6)||keys.ShiftRight;
+  const ads=b(6)||keys.ShiftRight||touch.aim;
   let mx=ax(0)+touch.mx+(keys.KeyD?1:0)-(keys.KeyA?1:0);
   let my=ax(1)+touch.my+(keys.KeyS?1:0)-(keys.KeyW?1:0);
   const len=Math.hypot(mx,my);if(len>1){mx/=len;my/=len}
@@ -308,7 +349,7 @@ function step(dt,pad){
   const cBtn=!!(b(1)||keys.KeyC||touch.crouch);
   if(cBtn&&!prevCrouch)crouch=!crouch;
   prevCrouch=cBtn;
-  const run=b(10)||b(4)||keys.ShiftLeft;
+  const run=b(10)||b(4)||keys.ShiftLeft||touch.run;
   if(run)crouch=false;
   const sp=(crouch?2.6:run?9:5.5)*(ads?.5:1)*dt,s=Math.sin(P.yaw),c=Math.cos(P.yaw);
   move(P,(mx*c+my*s)*sp,(my*c-mx*s)*sp);
@@ -326,8 +367,9 @@ function step(dt,pad){
   const sw=!!(b(3)||keys.KeyQ||touch.swap);
   if(sw&&!prevSwap&&P.has){P.gun=1-P.gun;P.rel=0;P.cool=.3;say(P.gun?'Espingarda':'Rifle',1.2)}
   prevSwap=sw;
+  $('bSwap').hidden=!P.has;$('bCrouch').classList.toggle('on',crouch);
   rifle.visible=P.gun===0;sg.visible=P.gun===1;drop.visible=!P.has;drop.rotation.y+=dt*1.5;
-  if(!P.has&&Math.hypot(drop.position.x-P.x,drop.position.z-P.z)<1.6){P.has=true;P.gun=1;P.rel=0;beep(600,.2,'sine');say('Espingarda! △/Y troca de arma.',4)}
+  if(!P.has&&Math.hypot(drop.position.x-P.x,drop.position.z-P.z)<1.6){P.has=true;P.gun=1;P.rel=0;beep(600,.2,'sine');say('Espingarda! Troque com △/Y, Q ou TROCAR.',4)}
   if(b(2)||keys.KeyR||touch.reload)reload();
   if((b(7)||keys.KeyF||touch.fire)&&P.cool<=0&&P.rel<=0)shoot(ads);
   gun.position.set(ads?0:.22,(ads?-.12:-.2)-(P.rel>0?.2:0),-.5+P.kick*.07);flash.visible=P.kick>.6;
@@ -394,7 +436,7 @@ function boot(saved){
     const dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;
     const pad=readPad();
     if(pad){$('pad').textContent='Controle conectado ✓';document.body.classList.remove('touch')}
-    else if(!padBlocked)$('pad').textContent='Controle: aperte qualquer botão';
+    else if(!padBlocked)$('pad').textContent=document.body.classList.contains('touch')?'':'Controle: aperte qualquer botão';
     const st=!!(pad?.buttons[9]?.pressed||(!running&&pad?.buttons[0]?.pressed));
     if(st&&!prevStart)running?pause():start();
     prevStart=st;

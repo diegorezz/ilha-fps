@@ -1,6 +1,10 @@
 # Ilha FPS
 
-Jogo de tiro em primeira pessoa que roda no navegador, pensado para iPhone com controle Bluetooth.
+**▶ [Jogar no navegador](https://diegorezz.github.io/ilha-fps/)**
+
+![Partida no deserto, com inimigos entre as ruínas](screenshot.png)
+
+Jogo de tiro em primeira pessoa que roda no navegador, feito para celular e computador, com ou sem controle Bluetooth.
 
 ## O jogo
 
@@ -8,15 +12,13 @@ Modo ondas em um deserto low-poly: sobreviva nas ruínas enquanto cada onda traz
 
 ## Controles
 
-| Ação | Controle | Teclado |
-|---|---|---|
-| Andar / olhar | analógicos | WASD / setas |
-| Atirar / mirar | R2 / L2 | F / Shift direito |
-| Pular / agachar | ✕ (A) / ○ (B) | Espaço / C |
-| Recarregar / trocar arma | □ (X) / △ (Y) | R / Q |
-| Correr / pausar | L1 ou L3 / Options | Shift esquerdo / Esc |
-
-Também há controles por toque.
+| Ação | Controle | Tela | Teclado e mouse |
+|---|---|---|---|
+| Andar / olhar | analógicos | arrastar à esquerda / à direita | WASD / mouse |
+| Atirar / mirar | R2 / L2 | TIRO / MIRA | clique / botão direito |
+| Pular / agachar | ✕ (A) / ○ (B) | PULO / AGACH. | Espaço / C |
+| Recarregar / trocar arma | □ (X) / △ (Y) | RECAR. / TROCAR | R / Q |
+| Correr / pausar | L1 ou L3 / Options | arrastar até o fim / ❚❚ | Shift / Esc |
 
 ## Tecnologia
 
