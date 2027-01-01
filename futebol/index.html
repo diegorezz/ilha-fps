@@ -2,6 +2,8 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Pelada das Dunas</title>
 <style>
@@ -27,6 +29,7 @@ canvas{display:block}
 #menu button{width:min(300px,80vw);min-height:40px;flex:none;font:700 15px system-ui;border:2px solid #fff5;border-radius:8px;background:#0007;color:#fff}
 #menu button.go{background:#f2a33a;color:#1b1200;border-color:#f2a33a}
 #menu p{opacity:.75;max-width:440px;line-height:1.4;font-size:12px}
+*{touch-action:none}#menu,#menu *{touch-action:pan-y}
 </style>
 </head>
 <body>
@@ -49,6 +52,12 @@ canvas{display:block}
   <button id="sair" hidden>Encerrar partida</button>
   <p>Toque: arraste o lado esquerdo para andar. Os botões mudam quando você ataca ou defende. Controle (como no PES): ✕ passe curto ou roubar, ○ passe longo, cruzamento ou carrinho, △ enfiada, □ chute ou carrinho, L1 troca de jogador, R1 corre, R2 ou analógico direito dribla.</p>
 </div>
+<script>
+// o Safari do iPhone ignora user-scalable=no: bloqueia o zoom de pinça e de toque duplo
+for(const ev of ['gesturestart','gesturechange','dblclick'])document.addEventListener(ev,e=>e.preventDefault(),{passive:false});
+document.addEventListener('touchmove',e=>{if(e.touches.length>1||!e.target.closest?.('#menu'))e.preventDefault()},{passive:false});
+document.addEventListener('touchend',e=>{if(!e.target.closest?.('#menu,#editor,button:not(.tb)'))e.preventDefault()},{passive:false});
+</script>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js';
 const $=id=>document.getElementById(id);
