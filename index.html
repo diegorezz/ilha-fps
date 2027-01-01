@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Ilha FPS</title>
 <meta name="claude:search" content="Jogo de tiro em primeira pessoa em um deserto low-poly, com campanha, modo zumbi e modo ondas, três cenários e cinco armas, com controle Bluetooth, toque ou teclado.">
 <style>
@@ -23,11 +23,21 @@ canvas{display:block}
 #cross.hit{border-color:#ff4b3e;transform:scale(1.4)}
 #msg{left:0;right:0;top:32%;text-align:center;font-size:18px}
 #hurt{inset:0;background:radial-gradient(transparent 45%,#b00 140%);opacity:0;transition:opacity .25s}
-.tb{position:fixed;width:62px;height:62px;border-radius:50%;border:2px solid #fff8;background:#0005;color:#fff;font:600 11px system-ui;display:none;touch-action:none}
+.tb{position:fixed;width:calc(var(--d)*var(--bs,1));height:calc(var(--d)*var(--bs,1));bottom:calc(var(--b)*var(--bs,1) + env(safe-area-inset-bottom));border-radius:50%;border:1.5px solid #fff7;background:#0006;color:#fff;font:600 10px system-ui;display:none;touch-action:none;padding:0;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.tb.r{right:calc(var(--x)*var(--bs,1) + env(safe-area-inset-right))}
+.tb svg{width:52%;height:52%;display:block;margin:auto;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.tb:active{background:#fff5}
+#bFire,#bFire2{background:#b4261c88;border-color:#ffb4a8}
+#bFire2{left:calc(20px + env(safe-area-inset-left))}
+#bSwap,#bUse{border-radius:18px;height:34px;left:50%;transform:translateX(-50%);width:96px;bottom:calc(40px + env(safe-area-inset-bottom))}
+#bUse{left:62%;bottom:40%;height:46px;background:#1d7a3acc}
+#bPause{right:calc(10px + env(safe-area-inset-right));top:10px;width:40px;height:40px;bottom:auto}
+#base.run{border-color:#7dff8a}
 .tb.on{background:#f2a33acc;color:#1b1200}
 .touch .tb{display:block}
 .touch .tb[hidden]{display:none}
-.touch #status{left:50%;transform:translateX(-50%)}
+.touch #status{left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top));bottom:auto;font-size:17px;white-space:nowrap}
+.touch #goal{left:calc(12px + env(safe-area-inset-left));max-width:calc(50% - 140px);font-size:13px}
 .stick{position:fixed;width:110px;height:110px;margin:-55px;border-radius:50%;border:2px solid #fff6;pointer-events:none;display:none}
 #knob{width:48px;height:48px;margin:-24px;background:#fff8}
 #turn{left:0;right:0;bottom:45%;text-align:center;display:none}
@@ -70,16 +80,17 @@ body.inhome #mute{top:auto;bottom:4px;z-index:2}
 <div id="status" class="hud"></div>
 <div id="base" class="stick"></div><div id="knob" class="stick"></div>
 <div id="turn" class="hud">Vire o celular na horizontal</div>
-<button class="tb" id="bFire" style="right:22px;bottom:74px;width:82px;height:82px">TIRO</button>
-<button class="tb" id="bAim" style="right:116px;bottom:108px">MIRA</button>
-<button class="tb" id="bJump" style="right:116px;bottom:24px">PULO</button>
-<button class="tb" id="bCrouch" style="right:192px;bottom:24px">AGACH.</button>
-<button class="tb" id="bReload" style="right:32px;bottom:170px">RECAR.</button>
-<button class="tb" id="bSwap" style="right:192px;bottom:102px" hidden>TROCAR</button>
-<button class="tb" id="bUse" style="right:116px;bottom:192px" hidden>USAR</button>
-<button class="tb" id="bNade" style="right:192px;bottom:180px">GRAN.</button>
-<button class="tb" id="bKnife" style="right:32px;bottom:240px">FACA</button>
-<button class="tb" id="bPause" style="right:12px;top:34px;width:44px;height:44px">❚❚</button>
+<button class="tb r" id="bFire" aria-label="Atirar" style="--b:92px;--d:86px;--x:84px"><svg viewBox="0 0 24 24"><path d="M9 21h6v-9c0-4-1.5-7-3-9-1.500 2-3 5-3 9z"/><path d="M9 17h6"/></svg></button>
+<button class="tb" id="bFire2" aria-label="Atirar (esquerda)" style="--b:170px;--d:58px"><svg viewBox="0 0 24 24"><path d="M9 21h6v-9c0-4-1.5-7-3-9-1.500 2-3 5-3 9z"/><path d="M9 17h6"/></svg></button>
+<button class="tb r" id="bAim" aria-label="Mirar" style="--b:152px;--d:64px;--x:18px"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/></svg></button>
+<button class="tb r" id="bJump" aria-label="Pular" style="--b:74px;--d:62px;--x:12px"><svg viewBox="0 0 24 24"><path d="M5 12l7-7 7 7M5 19l7-7 7 7"/></svg></button>
+<button class="tb r" id="bCrouch" aria-label="Agachar" style="--b:8px;--d:58px;--x:48px"><svg viewBox="0 0 24 24"><circle cx="13" cy="6" r="2.5"/><path d="M12 10l-3 5h6l-2 6M9 15l-4 5"/></svg></button>
+<button class="tb r" id="bReload" aria-label="Recarregar" style="--b:16px;--d:56px;--x:122px"><svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.2-5.100"/><path d="M19 3v5h-5"/></svg></button>
+<button class="tb r" id="bNade" aria-label="Granada" style="--b:10px;--d:54px;--x:190px"><svg viewBox="0 0 24 24"><circle cx="11" cy="14" r="7"/><path d="M9 7V4h5v3M14 4h3l2 4"/></svg></button>
+<button class="tb r" id="bKnife" aria-label="Faca" style="--b:90px;--d:52px;--x:186px"><svg viewBox="0 0 24 24"><path d="M4 20l5-5M7 13l4 4M9 15L20 3c1 6-2 11-8 13z"/></svg></button>
+<button class="tb" id="bSwap" hidden>⇄ TROCAR</button>
+<button class="tb" id="bUse" hidden>USAR</button>
+<button class="tb" id="bPause" aria-label="Pausar">❚❚</button>
 <div id="menu">
   <h1 id="title">ILHA<span>FPS</span></h1>
   <p id="sub"></p>
@@ -111,6 +122,8 @@ body.inhome #mute{top:auto;bottom:4px;z-index:2}
     <button id="oMusic"></button>
     <p style="font-size:11px;opacity:.6">Sons de tiro: Vincent Sevedge (CC BY 3.0). CC0: SpringySpringo, Darsycho, Fantozzi, qubodup, Wolfgang_ e opengameart.org.</p>
     <button id="oAim"></button>
+    <button id="oAuto"></button>
+    <button id="oSize"></button>
     <button data-go="sMain">Voltar</button>
   </section>
 </div>
@@ -418,7 +431,7 @@ const flash=box(.12,.12,.05,0xffe27a,0,.02,-.7,gun);flash.material=new THREE.Mes
 camera.add(gun);
 
 // opções salvas neste aparelho
-const opt={sens:1,sound:true,music:true,aim:true,map:'desert'};
+const opt={sens:1,sound:true,music:true,aim:true,auto:false,size:1,map:'desert'};
 try{Object.assign(opt,JSON.parse(localStorage.getItem('duna-opt')))}catch{}
 
 // som: o iPhone só libera o áudio depois de um toque na tela (botão do controle não conta)
@@ -620,7 +633,7 @@ addEventListener('pointermove',e=>{
   const f=fingers.get(e.pointerId);if(!f)return;
   const dx=e.clientX-f.x,dy=e.clientY-f.y;f.x=e.clientX;f.y=e.clientY;
   if(f.left){
-    const x=(f.x-f.ox)/55,y=(f.y-f.oy)/55;touch.run=Math.hypot(x,y)>1.5;
+    const x=(f.x-f.ox)/55,y=(f.y-f.oy)/55;touch.run=Math.hypot(x,y)>1.5;$('base').classList.toggle('run',touch.run);
     touch.mx=Math.max(-1,Math.min(1,x));touch.my=Math.max(-1,Math.min(1,y));stick(f);
   }else{touch.lx+=dx;touch.ly+=dy}
 });
@@ -629,12 +642,13 @@ function lift(e){
   const f=fingers.get(e.pointerId);if(f?.left){touch.mx=touch.my=0;touch.run=false;stick(null)}fingers.delete(e.pointerId);
 }
 addEventListener('pointerup',lift);addEventListener('pointercancel',lift);
-for(const [id,k] of [['bFire','fire'],['bJump','jump'],['bReload','reload'],['bCrouch','crouch'],['bSwap','swap'],['bUse','use'],['bNade','nade'],['bKnife','knife']]){
+for(const [id,k] of [['bFire','fire'],['bFire2','fire'],['bJump','jump'],['bReload','reload'],['bCrouch','crouch'],['bSwap','swap'],['bUse','use'],['bNade','nade'],['bKnife','knife']]){
   const b=$(id);
   b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);touch[k]=true;if(k==='fire')fingers.set(e.pointerId,{x:e.clientX,y:e.clientY})});
   for(const ev of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,e=>{touch[k]=false;fingers.delete(e.pointerId)});
 }
-$('bAim').addEventListener('pointerdown',e=>{e.preventDefault();touch.aim=!touch.aim;$('bAim').classList.toggle('on',touch.aim)});
+$('bAim').addEventListener('pointerdown',e=>{e.preventDefault();$('bAim').setPointerCapture(e.pointerId);fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});touch.aim=!touch.aim;$('bAim').classList.toggle('on',touch.aim)});
+for(const ev of ['pointerup','pointercancel','lostpointercapture'])$('bAim').addEventListener(ev,e=>fingers.delete(e.pointerId));
 $('bPause').addEventListener('pointerdown',e=>{e.preventDefault();pause()});
 if(matchMedia('(pointer:coarse)').matches)document.body.classList.add('touch');
 
@@ -885,7 +899,7 @@ function show(id='sMain'){
   $('menu').classList.toggle('home',home);
   $('play').textContent=home?(ck?.wave>1?`Modo ondas · onda ${ck.wave}`:'Modo ondas'):over?'Tentar de novo':'Continuar';
   $('fresh').hidden=!(home&&ck?.wave>1);$('quit').hidden=home;$('camp').hidden=$('zombie').hidden=$('oMap').hidden=!home;
-  $('oMap').textContent=`Mapa: ${MAPS[opt.map].name}`;$('oAim').textContent=`Assistência de mira: ${opt.aim?'ligada':'desligada'}`;
+  $('oMap').textContent=`Mapa: ${MAPS[opt.map].name}`;$('oAim').textContent=`Assistência de mira: ${opt.aim?'ligada':'desligada'}`;$('oAuto').textContent=`Tiro automático (toque): ${opt.auto?'ligado':'desligado'}`;$('oSize').textContent=`Tamanho dos botões: ${Math.round(opt.size*100)}%`;sizeButtons();
   $('camp').textContent=mission?`Campanha · missão ${mission+1} de 3`:'Campanha';$('restart').hidden=!mission;
   $('sub').textContent=id==='sCtrl'?'Controles':id==='sOpt'?'Opções':home?(best||zbest?`Recordes: onda ${best} · rodada ${zbest}`:'Sobreviva'):over?$('msg').textContent:'Jogo pausado';
   $('oSens').textContent=`Sensibilidade da mira: ${Math.round(opt.sens*100)}%`;
@@ -898,6 +912,9 @@ $('menu').querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>show(b.dataset.
 $('oSens').onclick=()=>{opt.sens=opt.sens>=1.5?.5:+(opt.sens+.25).toFixed(2);saveOpt();show('sOpt');$('oSens').focus()};
 $('oSound').onclick=()=>{opt.sound=!opt.sound;saveOpt();show('sOpt');$('oSound').focus()};
 $('oMusic').onclick=()=>{opt.music=!opt.music;saveOpt();show('sOpt');$('oMusic').focus()};
+const sizeButtons=()=>document.body.style.setProperty('--bs',opt.size);
+$('oAuto').onclick=()=>{opt.auto=!opt.auto;saveOpt();show('sOpt');$('oAuto').focus()};
+$('oSize').onclick=()=>{opt.size={.85:1,1:1.15,1.15:.85}[opt.size]??1;saveOpt();show('sOpt');$('oSize').focus()};
 $('quit').onclick=backHome;
 $('oMap').onclick=()=>{const l=Object.keys(MAPS);opt.map=l[(l.indexOf(opt.map)+1)%l.length];saveOpt();mode='waves';reset(ck);$('msg').textContent='';show();$('oMap').focus()};
 $('oAim').onclick=()=>{opt.aim=!opt.aim;saveOpt();show('sOpt');$('oAim').focus()};
@@ -1067,7 +1084,8 @@ function step(dt,pad){
   const cBtn=!!(b(1)||keys.KeyC||touch.crouch);
   if(cBtn&&!prevCrouch)crouch=!crouch;
   prevCrouch=cBtn;
-  const firing=!!(b(7)||keys.KeyF||touch.fire);
+  const autoShot=opt.auto&&!pad&&document.body.classList.contains('touch')&&!!aimTarget(.045);
+  const firing=!!(b(7)||keys.KeyF||touch.fire||autoShot);
   const run=(b(10)||b(4)||keys.ShiftLeft||touch.run)&&!firing&&!ads;
   if(run)crouch=false;
   const sp=(crouch?2.6:run?9:5.5)*(ads?.5:1)*dt,s=Math.sin(P.yaw),c=Math.cos(P.yaw);
@@ -1100,7 +1118,7 @@ function step(dt,pad){
   $('cross').style.borderColor=hold?'#7dff8a':'';
   if(nearUse&&msgT<=0)$('msg').textContent=nearUse.text+(hold?` ${Math.round(hold/nearUse.time*100)}%`:'');
   else if(!nearUse&&msgT<=0)$('msg').textContent='';
-  if(firing&&P.cool<=0&&P.rel<=0&&(WEAPONS[P.w].auto||!prevFire))shoot(ads);
+  if(firing&&P.cool<=0&&P.rel<=0&&(WEAPONS[P.w].auto||!prevFire||autoShot))shoot(ads);
   prevFire=firing&&P.cool>0;
   if(P.inv[P.w].mag===0&&P.rel<=0&&P.cool<=0)reload();
   // balanço ao andar, arma abaixada ao correr, golpe de faca
