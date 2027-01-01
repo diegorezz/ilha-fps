@@ -7,6 +7,8 @@
 - **Campanha Duna:** três missões (recuperar o rádio, explodir o depósito, esperar o resgate)
 - **Modo zumbi:** rodadas, pontos para comprar armas e melhorias
 - **Modo ondas:** sobrevivência com recorde
+- **Mapas:** deserto e vila em ruínas
+- **Armas:** pistola, rifle, metralhadora, espingarda e precisão com luneta, mais granada e faca
 
 ![Partida no deserto, com inimigos entre as ruínas](screenshot.png)
 
