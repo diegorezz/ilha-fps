@@ -36,10 +36,18 @@ canvas{display:block}
 .touch .only-touch{display:block}
 body:not(.touch) .only-desk{display:block}
 #menu{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:#0b1620e6;text-align:center;padding:16px;overflow:auto}
-#menu h1{font-size:30px}
+#menu{justify-content:safe center}
+#menu h1{font-size:clamp(34px,11vh,60px);font-weight:900;letter-spacing:6px;color:#f2a33a;text-shadow:0 3px 0 #7a3f12,0 6px 18px #000;line-height:1}
+#menu h1 span{color:#fff;font-size:.45em;margin-left:10px;letter-spacing:3px}
+#menu section{display:flex;flex-direction:column;align-items:center;gap:7px;width:100%}
+#menu section[hidden],#menu button[hidden]{display:none}
 #menu p{max-width:460px;line-height:1.45;opacity:.9}
-#fresh{background:none;border:0;color:#fff;text-decoration:underline;font:14px system-ui;padding:8px}
-#play{font:700 17px system-ui;padding:12px 34px;border:0;border-radius:8px;background:#f2a33a;color:#1b1200}
+#menu button{width:min(280px,80vw);min-height:40px;font:700 15px system-ui;border:2px solid #fff5;border-radius:8px;background:#0007;color:#fff;flex:none}
+#menu button:focus{border-color:#f2a33a;background:#f2a33a;color:#1b1200;outline:none}
+#menu button:disabled{opacity:.45}
+#menu.home{background:linear-gradient(#0b162066,#0b1620cc)}
+body.inhome .hud,body.inhome .tb{visibility:hidden}
+body.inhome #pad{visibility:visible}
 </style>
 <div id="hurt" class="hud"></div>
 <div id="goal" class="hud"></div>
@@ -57,13 +65,27 @@ body:not(.touch) .only-desk{display:block}
 <button class="tb" id="bSwap" style="right:192px;bottom:102px" hidden>TROCAR</button>
 <button class="tb" id="bPause" style="right:12px;top:34px;width:44px;height:44px">❚❚</button>
 <div id="menu">
-  <h1>Ilha FPS</h1>
-  <p id="sub">Modo ondas: sobreviva nas ruínas. Atire nos barris vermelhos; as caixas quebram.</p>
+  <h1 id="title">ILHA<span>FPS</span></h1>
+  <p id="sub"></p>
+  <section id="sMain">
+    <button id="play">Modo ondas</button>
+    <button id="camp" disabled>Campanha · em breve</button>
+    <button data-go="sCtrl">Controles</button>
+    <button data-go="sOpt">Opções</button>
+    <button id="fresh" hidden>Recomeçar do início</button>
+    <button id="quit" hidden>Menu principal</button>
+  </section>
+  <section id="sCtrl" hidden>
   <p><b>Controle:</b> analógicos andam e olham · R2 atira · L2 mira · ✕/A pula · ○/B agacha · ▢/X recarrega · △/Y troca de arma · L1 ou L3 corre · Options pausa</p>
   <p class="only-touch"><b>Na tela:</b> arraste à esquerda para andar (até o fim para correr) e à direita para olhar. Dá para arrastar em cima do botão TIRO para mirar enquanto atira.</p>
   <p class="only-desk"><b>Teclado e mouse:</b> WASD anda · mouse olha · clique atira · botão direito mira · Espaço pula · C agacha · R recarrega · Q troca · Shift corre · Esc pausa</p>
-  <button id="play">Jogar</button>
-  <button id="fresh" hidden>Recomeçar do início</button>
+    <button data-go="sMain">Voltar</button>
+  </section>
+  <section id="sOpt" hidden>
+    <button id="oSens"></button>
+    <button id="oSound"></button>
+    <button data-go="sMain">Voltar</button>
+  </section>
 </div>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js';
@@ -220,17 +242,21 @@ drop.scale.setScalar(1.8);drop.position.set(-16,height(-16,-18)+.9,-18);scene.ad
 const flash=box(.12,.12,.05,0xffe27a,0,.02,-.62,gun);flash.material=new THREE.MeshBasicMaterial({color:0xffe27a});
 camera.add(gun);
 
+// opções salvas neste aparelho
+const opt={sens:1,sound:true};
+try{Object.assign(opt,JSON.parse(localStorage.getItem('duna-opt')))}catch{}
+
 // som
 let ac;
 function beep(f,d,type='square',v=.06){
-  if(!ac)return;const o=ac.createOscillator(),g=ac.createGain();o.type=type;
+  if(!ac||!opt.sound)return;const o=ac.createOscillator(),g=ac.createGain();o.type=type;
   o.frequency.setValueAtTime(f,ac.currentTime);o.frequency.exponentialRampToValueAtTime(f/3,ac.currentTime+d);
   g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);
   o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d);
 }
 
 function noise(d,v,f){
-  if(!ac)return;const n=ac.sampleRate*d|0,buf=ac.createBuffer(1,n,ac.sampleRate),a=buf.getChannelData(0);
+  if(!ac||!opt.sound)return;const n=ac.sampleRate*d|0,buf=ac.createBuffer(1,n,ac.sampleRate),a=buf.getChannelData(0);
   for(let i=0;i<n;i++)a[i]=(Math.random()*2-1)*(1-i/n)**2;
   const src=ac.createBufferSource(),fl=ac.createBiquadFilter(),g=ac.createGain();src.buffer=buf;fl.type='lowpass';fl.frequency.value=f;g.gain.value=v;
   src.connect(fl).connect(g).connect(ac.destination);src.start();
@@ -241,7 +267,7 @@ let P,running=false,over=false,msgT=0;
 // checkpoint no início de cada onda e recorde, salvos neste aparelho
 let ck=null,best=0,wave=1,pause2=0;
 try{ck=JSON.parse(localStorage.getItem('duna-ck'));best=+localStorage.getItem('duna-best')||0}catch{}
-function setCk(v){ck=v;try{v?localStorage.setItem('duna-ck',JSON.stringify(v)):localStorage.removeItem('duna-ck')}catch{}$('fresh').hidden=!v}
+function setCk(v){ck=v;try{v?localStorage.setItem('duna-ck',JSON.stringify(v)):localStorage.removeItem('duna-ck')}catch{}}
 const say=(t,s=2)=>{$('msg').textContent=t;msgT=s};
 function reset(saved){
   P={x:0,z:3,y:height(0,3),vy:0,yaw:0,pitch:0,hp:100,mag:12,res:72,gun:0,has:!!saved?.has,sm:6,sr:24,cool:0,rel:0,kick:0};
@@ -326,15 +352,50 @@ const dz=v=>Math.abs(v)<.15?0:(v-Math.sign(v)*.15)/.85;
 function release(){
   fingers.clear();stick(null);for(const k in touch)touch[k]=typeof touch[k]==='number'?0:false;$('bAim').classList.remove('on');
 }
-function pause(){if(!running)return;running=false;release();document.exitPointerLock?.();$('menu').style.display='flex';$('sub').textContent=over?$('msg').textContent:'Jogo pausado.';$('play').textContent=over?`Tentar a onda ${wave} de novo`:'Continuar'}
+// telas do menu: principal (home ou pausa), controles e opções
+let home=true;
+const screens=['sMain','sCtrl','sOpt'];
+const items=()=>[...$('menu').querySelectorAll('section:not([hidden]) button')].filter(b=>!b.hidden&&!b.disabled);
+function show(id='sMain'){
+  screens.forEach(x=>$(x).hidden=x!==id);
+  $('menu').classList.toggle('home',home);
+  $('play').textContent=home?(ck?.wave>1?`Modo ondas · onda ${ck.wave}`:'Modo ondas'):over?`Tentar a onda ${wave} de novo`:'Continuar';
+  $('fresh').hidden=!(home&&ck?.wave>1);$('quit').hidden=home;$('camp').hidden=!home;
+  $('sub').textContent=id==='sCtrl'?'Controles':id==='sOpt'?'Opções':home?(best?`Recorde: onda ${best}`:'Sobreviva no deserto'):over?$('msg').textContent:'Jogo pausado';
+  $('oSens').textContent=`Sensibilidade da mira: ${Math.round(opt.sens*100)}%`;
+  $('oSound').textContent=`Som: ${opt.sound?'ligado':'desligado'}`;
+  document.body.classList.toggle('inhome',home);
+  items()[0]?.focus();
+}
+const saveOpt=()=>{try{localStorage.setItem('duna-opt',JSON.stringify(opt))}catch{}};
+$('menu').querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>show(b.dataset.go));
+$('oSens').onclick=()=>{opt.sens=opt.sens>=1.5?.5:+(opt.sens+.25).toFixed(2);saveOpt();show('sOpt');$('oSens').focus()};
+$('oSound').onclick=()=>{opt.sound=!opt.sound;saveOpt();show('sOpt');$('oSound').focus()};
+$('quit').onclick=()=>{home=true;over=false;reset(ck);$('msg').textContent='';show()};
+function pause(){if(!running)return;running=false;home=false;release();document.exitPointerLock?.();$('menu').style.display='flex';show()}
+// navegação do menu pelo controle
+let padNav=0;
+function menuPad(pad){
+  const b=i=>pad?.buttons[i]?.pressed,y=pad?.axes[1]||0;
+  const now=b(12)||y<-.6?1:b(13)||y>.6?2:b(0)?3:b(1)?4:0;
+  if(now&&now!==padNav){
+    const l=items(),i=l.indexOf(document.activeElement);
+    if(now<3)l[(i+(now===1?-1:1)+l.length)%l.length]?.focus();
+    else if(now===3)(l[i]||l[0])?.click();
+    else if($('sMain').hidden)show();
+    else if(!home)start();
+  }
+  padNav=now;
+}
 function start(){
   ac??=new (window.AudioContext||window.webkitAudioContext)();ac.resume?.().catch(()=>{});
   if(over)reset(ck);
+  home=false;document.body.classList.remove('inhome');document.activeElement?.blur();
   running=true;$('menu').style.display='none';
   if(fine&&!readPad())cv.requestPointerLock?.()?.catch?.(()=>{});
 }
 $('play').onclick=start;
-$('fresh').onclick=()=>{setCk(null);reset();start()};
+$('fresh').onclick=()=>{setCk(null);reset();show()};
 
 function blocked(x,z){
   if(height(x,z)<.5||Math.hypot(x,z)>74)return true;
@@ -401,9 +462,9 @@ function step(dt,pad){
   let mx=ax(0)+touch.mx+(keys.KeyD?1:0)-(keys.KeyA?1:0);
   let my=ax(1)+touch.my+(keys.KeyS?1:0)-(keys.KeyW?1:0);
   const len=Math.hypot(mx,my);if(len>1){mx/=len;my/=len}
-  const ls=ads?1.2:2.8,lx=ax(2),ly=ax(3);
-  P.yaw-=lx*Math.abs(lx)*ls*dt+((keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0))*2*dt+touch.lx*.005;
-  P.pitch-=ly*Math.abs(ly)*ls*.7*dt+((keys.ArrowDown?1:0)-(keys.ArrowUp?1:0))*1.4*dt+touch.ly*.004;
+  const ls=(ads?1.2:2.8)*opt.sens,lx=ax(2),ly=ax(3);
+  P.yaw-=lx*Math.abs(lx)*ls*dt+((keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0))*2*dt+touch.lx*.005*opt.sens;
+  P.pitch-=ly*Math.abs(ly)*ls*.7*dt+((keys.ArrowDown?1:0)-(keys.ArrowUp?1:0))*1.4*dt+touch.ly*.004*opt.sens;
   touch.lx=touch.ly=0;P.pitch=Math.max(-1.4,Math.min(1.4,P.pitch));
   const cBtn=!!(b(1)||keys.KeyC||touch.crouch);
   if(cBtn&&!prevCrouch)crouch=!crouch;
@@ -498,18 +559,25 @@ function hud(){
 
 window.claude?.hot?.snapshot?.(()=>ck??{});
 function boot(saved){
-  reset(saved?.wave?saved:ck);
+  reset(saved?.wave?saved:ck);show();
   let last=performance.now();
   renderer.setAnimationLoop(now=>{
     const dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;
     const pad=readPad();
     if(pad){$('pad').textContent='Controle conectado ✓';document.body.classList.remove('touch')}
     else if(!padBlocked)$('pad').textContent=document.body.classList.contains('touch')?'':'Controle: aperte qualquer botão';
-    const st=!!(pad?.buttons[9]?.pressed||(!running&&pad?.buttons[0]?.pressed));
-    if(st&&!prevStart)running?pause():start();
+    const st=!!pad?.buttons[9]?.pressed;
+    if(st&&!prevStart){running?pause():start();if(running)padNav=0}
     prevStart=st;
-    if(running){step(dt,pad);if(msgT>0&&(msgT-=dt)<=0)$('msg').textContent=''}
-    else{camera.position.set(P.x,P.y+eye,P.z);camera.rotation.set(P.pitch,P.yaw,0)}
+    if(running){step(dt,pad);if(msgT>0&&(msgT-=dt)<=0)$('msg').textContent='';padNav=3}
+    else{
+      menuPad(pad);
+      // na tela inicial a câmera gira em volta das ruínas
+      if(home){const t=now/14000;camera.position.set(Math.sin(t)*26,height(0,0)+11,Math.cos(t)*26);camera.lookAt(0,height(0,0)+1,0)}
+      else{camera.position.set(P.x,P.y+eye,P.z);camera.rotation.set(P.pitch,P.yaw,0)}
+      gun.visible=!home;
+    }
+    if(running)gun.visible=true;
     hud();renderer.render(scene,camera);
   });
 }
