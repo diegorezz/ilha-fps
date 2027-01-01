@@ -38,3 +38,8 @@ Modo ondas em um deserto low-poly: sobreviva nas ruínas enquanto cada onda traz
 ## Como foi feito
 
 Desenvolvido com apoio de IA (Claude): eu defini a ideia, testei no iPhone e pedi os ajustes; o código foi escrito pela IA.
+
+## Créditos de áudio
+
+- Tiros: Vincent Sevedge, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) (trechos cortados e ajustados).
+- Recargas e engatilhar: SpringySpringo, CC0.
