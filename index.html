@@ -164,7 +164,7 @@ const camera=new THREE.PerspectiveCamera(75,1,.05,400);
 camera.rotation.order='YXZ';
 const hemi=new THREE.HemisphereLight(0xfff0d8,0x8a5a30,1.5);scene.add(camera,hemi);
 const sun=new THREE.DirectionalLight(0xfff0d0,2.1);sun.position.set(30,55,18);scene.add(sun,sun.target);
-hemi.intensity=1.15;
+hemi.intensity=1.15;sun.intensity=2.5;
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;
 sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);
 Object.assign(sun.shadow.camera,{left:-34,right:34,top:34,bottom:-34,near:1,far:170});sun.shadow.bias=-.0004;sun.shadow.normalBias=.04;
@@ -519,13 +519,48 @@ function useMap(id){
 }
 
 // inimigos
+// bonecos arredondados. A ordem das peças importa: 0 tronco, 1 cabeça, 2-3 pernas, 4 arma, 5-6 braços, 7 capacete
+const suave=c=>new THREE.MeshLambertMaterial({color:c});
+const G={
+  tronco:new THREE.CapsuleGeometry(.27,.42,4,12).scale(1.2,1,.82),cabeca:new THREE.SphereGeometry(.21,16,12),
+  coxa:new THREE.CapsuleGeometry(.125,.52,3,8),braco:new THREE.CapsuleGeometry(.09,.46,3,8),mao:new THREE.SphereGeometry(.085,8,6),
+  capacete:new THREE.SphereGeometry(.25,16,8,0,Math.PI*2,0,Math.PI*.52),aba:new THREE.TorusGeometry(.245,.022,6,20).rotateX(Math.PI/2),
+  bota:new THREE.BoxGeometry(.2,.14,.32),colete:new THREE.BoxGeometry(.56,.44,.46),cinto:new THREE.BoxGeometry(.6,.1,.4),olho:new THREE.SphereGeometry(.028,6,4),
+  mochila:new THREE.BoxGeometry(.4,.46,.18)};
+const M={pele:suave(0xd9a37a),calca:suave(0x333a48),bota:suave(0x1d1712),colete:suave(0x3d4430),arma:new THREE.MeshPhongMaterial({color:0x17181b,shininess:60}),olho:suave(0x151515)};
+function peca(geo,mat,x,y,z,parent){const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);parent.add(m);return m}
 function soldier(camp,dx,dz,shirt,cover){
   const g=new THREE.Group();
-  box(.7,.9,.45,shirt,0,1.05,0,g);box(.42,.42,.42,0xd9a37a,0,1.75,0,g);
-  box(.25,.6,.3,0x2a2f3a,-.18,.3,0,g);box(.25,.6,.3,0x2a2f3a,.18,.3,0,g);box(.12,.12,.9,0x151515,.3,1.15,.4,g);
-  box(.16,.16,.65,shirt,-.44,1.32,.24,g);box(.16,.16,.65,shirt,.44,1.32,.24,g);box(.5,.2,.5,0x4b5236,0,2.02,0,g);
+  const tronco=peca(G.tronco,suave(shirt),0,1.17,0,g);
+  peca(G.colete,M.colete,0,.03,0,tronco);peca(G.cinto,M.bota,0,-.33,0,tronco);peca(G.mochila,M.colete,0,.04,-.3,tronco);
+  const cabeca=peca(G.cabeca,suave(0xd9a37a),0,1.74,0,g);
+  for(const x of [-.075,.075])peca(G.olho,M.olho,x,.02,.197,cabeca);
+  for(const x of [-.17,.17]){
+    const quadril=new THREE.Group();quadril.position.set(x,.82,0);g.add(quadril);
+    peca(G.coxa,M.calca,0,-.36,0,quadril);peca(G.bota,M.bota,0,-.75,.05,quadril);
+  }
+  const arma=peca(new THREE.BoxGeometry(.1,.14,.62),M.arma,.14,1.24,.52,g);
+  peca(new THREE.CylinderGeometry(.028,.028,.38,8).rotateX(Math.PI/2),M.arma,0,.02,.46,arma);
+  peca(new THREE.BoxGeometry(.07,.2,.1),M.arma,0,-.15,.04,arma);
+  for(const [lado,alvo] of [[-1,new THREE.Vector3(.1,1.18,.7)],[1,new THREE.Vector3(.18,1.18,.36)]]){
+    const ombro=new THREE.Vector3(lado*.38,1.43,0),dir=alvo.clone().sub(ombro),braco=peca(G.braco,suave(shirt),0,0,0,g);
+    braco.position.copy(ombro).addScaledVector(dir,.5);braco.scale.y=dir.length()/.6;
+    braco.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir.normalize());
+    peca(G.mao,M.pele,0,.33,0,braco);
+  }
+  const cap=peca(G.capacete,M.colete,0,1.77,0,g);peca(G.aba,M.colete,0,-.01,0,cap);
   scene.add(shade(g));
   return {g,camp,cover,home:{x:camp.x+dx,z:camp.z+dz}};
+}
+// pernas balançam conforme a distância andada
+function passos(dt){
+  for(const e of enemies){
+    if(!e.g.visible)continue;
+    const d=Math.hypot(e.x-(e.px??e.x),e.z-(e.pz??e.z));e.px=e.x;e.pz=e.z;
+    const andou=e.hp>0&&d>.002&&d<2;e.walk=andou?(e.walk||0)+d*3.4:0;
+    const a=andou?Math.sin(e.walk)*Math.min(.75,d/dt*.24):0,k=e.g.children;
+    k[2].rotation.x+=(a-k[2].rotation.x)*.5;k[3].rotation.x+=(-a-k[3].rotation.x)*.5;
+  }
 }
 // partículas (lascas, faíscas e fogo)
 const bitGeo=new THREE.BoxGeometry(.12,.12,.12),bits=[];
@@ -633,7 +668,17 @@ function gunModel(id){
   return g;
 }
 const gun=new THREE.Group(),models={};
-for(const id in WEAPONS){models[id]=gunModel(id);gun.add(models[id])}
+const manga=new THREE.CapsuleGeometry(.045,.3,3,10);
+for(const id in WEAPONS){
+  const m=models[id]=gunModel(id);gun.add(m);
+  m.traverse(o=>{if(o.isMesh){const c=o.material.color;o.material=new THREE.MeshPhongMaterial({color:c,shininess:45,specular:0x555555})}});
+  const longa=id!=='pistol';
+  for(const [x,y,z,bx,by,bz] of [[0,-.1,.04,.16,-.3,.34],longa?[-.02,-.07,-.26,-.28,-.28,.14]:[-.03,-.1,.05,-.22,-.3,.3]]){
+    peca(G.mao,M.pele,x,y,z,m).scale.setScalar(.6);
+    const de=new THREE.Vector3(x,y,z),dir=new THREE.Vector3(bx,by,bz).sub(de),b=peca(manga,M.colete,0,0,0,m);
+    b.position.copy(de).addScaledVector(dir,.5);b.scale.y=dir.length()/.39;b.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir.normalize());
+  }
+}
 const flash=box(.12,.12,.05,0xffe27a,0,.02,-.7,gun);flash.material=new THREE.MeshBasicMaterial({color:0xffe27a});
 camera.add(gun);
 
@@ -1537,6 +1582,7 @@ function step(dt,pad){
   flash.visible=P.kick>.6;flash.scale.setScalar(flash.visible?.8+Math.random()*.7:1);flash.rotation.z=Math.random()*3;muzzle.intensity=flash.visible?12:0;
   // coice e tremor mexem só na imagem, a mira volta sozinha
   camera.rotation.x+=P.kick*.012+(Math.random()-.5)*shake*.04;camera.rotation.y+=(Math.random()-.5)*shake*.04;
+  passos(dt);
   shake=Math.max(0,shake-dt*2.5);
   for(const o of bits)if(o.life>0){o.life-=dt;o.v.y-=16*dt;o.m.position.addScaledVector(o.v,dt);o.m.visible=o.life>0}
 
