@@ -42,4 +42,4 @@ Desenvolvido com apoio de IA (Claude): eu defini a ideia, testei no iPhone e ped
 ## Créditos de áudio
 
 - Tiros: Vincent Sevedge, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) (trechos cortados e ajustados).
-- Recargas e engatilhar: SpringySpringo, CC0.
+- CC0: recargas (SpringySpringo), zumbis (Darsycho), passos (Fantozzi, qubodup), música de combate (Wolfgang_) e explosões (opengameart.org).
