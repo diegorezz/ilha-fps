@@ -43,3 +43,7 @@ Desenvolvido com apoio de IA (Claude): eu defini a ideia, testei no iPhone e ped
 
 - Tiros: Vincent Sevedge, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) (trechos cortados e ajustados).
 - CC0: recargas (SpringySpringo), zumbis (Darsycho), passos (Fantozzi, qubodup), música de combate (Wolfgang_) e explosões (opengameart.org).
+
+## Modelos 3D
+
+"Toon Shooter Game Kit" de Quaternius (https://quaternius.com), licença CC0.

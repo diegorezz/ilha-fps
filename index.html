@@ -150,8 +150,9 @@ body.inhome #mute{top:auto;bottom:4px;z-index:2}
     <button data-go="sMain">Voltar</button>
   </section>
 </div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"}}</script>
 <script type="module">
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js';
+import * as THREE from 'three';
 const $=id=>document.getElementById(id);
 
 const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
@@ -472,7 +473,39 @@ function buildYacht(){
   ground=[groundGun('shotgun',1,9),groundGun('smg',10.8,-3),groundGun('sniper',0,-31)];
 }
 
+// objeto do pacote no cenário; o bloqueio segue o tamanho dele
+function peca3d(nome,x,z,s=1,giro=0,cor=0x6b7a80){
+  if(!MOD[nome]){solidBox(x,z,2.5,2.5,2,cor,0);return}
+  const o=MOD[nome].scene.clone();o.traverse(m=>{if(m.isMesh)m.material=m.material.clone()});
+  o.position.set(x,1,z);o.scale.setScalar(s);o.rotation.y=giro*Math.PI/2;world.add(o);o.updateMatrixWorld(true);
+  const b=new THREE.Box3().setFromObject(o);
+  if(nome==='Tree_1'||nome==='StreetLight')solids.push({x,z,r:.35,top:b.max.y});
+  else solids.push({x:(b.min.x+b.max.x)/2,z:(b.min.z+b.max.z)/2,hx:(b.max.x-b.min.x)/2,hz:(b.max.z-b.min.z)/2,top:b.max.y});
+}
+function buildPorto(){
+  baseY=1;
+  box(176,1,176,0x8b8f94,0,.5,0).userData.pat=0;
+  for(const x of [-30,30])box(.4,.03,150,0xf2c12e,x,1.02,0);
+  const sea=new THREE.Mesh(new THREE.PlaneGeometry(700,700),new THREE.MeshLambertMaterial({color:0x1f5f7f}));sea.rotation.x=-Math.PI/2;sea.position.y=-.4;sea.userData.keep=true;world.add(sea);
+  // pilhas de contêineres formando corredores
+  for(const [x,z,g] of [[-18,-20,0],[-18,-6,0],[18,6,0],[18,20,0],[-6,16,1],[6,-16,1],[-36,8,1],[36,-8,1],[-24,30,0],[24,-30,0],[-44,-34,1],[44,34,1],[0,-48,0],[0,48,0],[-56,6,0],[56,-6,0]]){
+    peca3d('Container_Long',x,z,1.5,g);if(Math.abs(x)>30)peca3d('Container_Small',x+(g?0:7),z+(g?7:0),1.5,g);
+  }
+  peca3d('Structure_1',-40,-8,1.3,1);peca3d('Structure_1',40,10,1.3,3);
+  peca3d('Tank',-52,-52,2.4);peca3d('Tank',-44,-55,2.4);peca3d('WaterTank_Floor',50,50,1.6,1);
+  peca3d('Debris_BrokenCar',10,32,1.1,1);peca3d('Debris_BrokenCar',-12,-34,1.1,3);
+  for(const [x,z,g] of [[0,-8,0],[0,8,0],[-9,0,1],[9,0,1],[-22,40,0],[22,-40,0]])peca3d('SackTrench',x,z,1.2,g);
+  for(const [x,z] of [[-30,-50],[30,50],[52,-40],[-52,40]])peca3d('Barrier_Large',x,z,1.2,1);
+  for(const [x,z] of [[12,-4],[-12,4],[28,24],[-28,-24],[4,26],[-4,-26]]){peca3d('Pallet',x,z,1.2);peca3d('Debris_Tires',x+2.5,z+1,1)}
+  for(const [x,z] of [[-30,-66],[30,-66],[-30,66],[30,66],[-66,0],[66,0]])peca3d('StreetLight',x,z,1.4,x>0?3:1);
+  covers=[[-7,-13],[8,13],[14,-10],[-14,10],[0,22],[0,-22],[-30,0],[30,0]].map(([x,z])=>crate(x,z));
+  barrels=[[5,3],[-5,-3],[26,-18],[-26,18],[40,-24],[-40,24]].map(([x,z])=>barrel(x,z));
+  pickups=[[0,0,'vida'],[-24,-6,'bala'],[24,6,'bala'],[0,40,'vida'],[0,-40,'bala']].map(a=>item(...a));
+  ground=[groundGun('shotgun',3,-2),groundGun('smg',-24,14),groundGun('sniper',24,-14)];
+}
 const MAPS={
+  porto:{name:'Porto de contêineres',build:buildPorto,h:()=>1,sky:0xbfd0dc,top:0x4d7fb5,lim:72,spawn:[28,48],
+    stations:[[-5,5],[5,-5],[24,-2],[-24,2],[0,18],[0,-31],[-12,-12],[12,12]]},
   iate:{name:'Iate Maré Alta',build:buildYacht,h:(x,z)=>Math.abs(x)<halfW(z)?1:-4,sky:0xf2c4a4,top:0x4f74ac,lim:46,spawn:[14,30],stations:[[-10.8,14],[10.8,14],[-4,-1],[4,10],[-10.8,-14],[10.8,-14],[0,-20],[0,34]],team:true},
   neve:{name:'Base na neve',build:buildNeve,h:()=>1,sky:0xc4d3e0,top:0x5d86b8,lim:91,spawn:[30,52],
     stations:[[-5,3],[5,-4],[17,-14],[-17,-14],[0,14],[0,-30],[-12,8],[12,8]]},
@@ -519,6 +552,40 @@ function useMap(id){
 }
 
 // inimigos
+// modelos 3D: "Toon Shooter Game Kit" de Quaternius (CC0)
+const MOD={};let clonar;
+try{
+  const [{GLTFLoader},sk]=await Promise.all([import('three/addons/loaders/GLTFLoader.js'),import('three/addons/utils/SkeletonUtils.js')]);
+  clonar=sk.clone;const loader=new GLTFLoader(),nomes='soldado inimigo rifle pistol smg shotgun sniper Container_Long Container_Small Crate SackTrench Barrier_Large Tank Debris_BrokenCar WaterTank_Floor Tree_1 Structure_1 ExplodingBarrel Pallet Debris_Tires StreetLight'.split(' ');
+  await Promise.race([Promise.all(nomes.map(async n=>{try{
+    const g=await loader.loadAsync('modelos/'+n+'.glb');
+    g.scene.traverse(o=>{if(!o.isMesh)return;const troca=m=>new THREE.MeshLambertMaterial({name:m.name,color:m.color,map:m.map,transparent:m.transparent,alphaTest:m.alphaTest,side:m.side});o.material=Array.isArray(o.material)?o.material.map(troca):troca(o.material)});
+    MOD[n]=g;
+  }catch{}})),new Promise(r=>setTimeout(r,12000))]);
+}catch{}
+function vestir(e){
+  const zumbi=!e.g.children[7].visible,tipo=zumbi?'inimigo':'soldado',roupa=e.g.children[0].material.color.getHex(),chave=tipo+roupa+zumbi;
+  if(e.chave===chave)return;e.chave=chave;
+  const v=e.v??={};
+  for(const o of Object.values(v))o.m.visible=false;
+  if(!v[tipo]){
+    const m=clonar(MOD[tipo].scene),mats={};m.scale.setScalar(.92);
+    m.traverse(o=>{if(!o.isMesh)return;o.frustumCulled=false;o.castShadow=o.receiveShadow=true;o.material=mats[o.material.name]??=o.material.clone()});
+    const mix=new THREE.AnimationMixer(m),acoes={};
+    for(const c of MOD[tipo].animations){const a=acoes[c.name.split('|').pop()]=mix.clipAction(c)}
+    const armas=[];m.traverse(o=>{if(o.name==='AK')armas.push(o)});
+    e.g.add(m);v[tipo]={m,mix,acoes,mats,armas};
+  }
+  const u=e.u=v[tipo];u.m.visible=true;u.atual=null;
+  const pinta=(n,c)=>u.mats[n]?.color.set(c);
+  if(zumbi){pinta('Skin',0x7fa862);pinta('Enemy_Red',roupa);pinta('Black',0x23261f)}else{pinta('Character_Main',roupa);pinta('Pants',0x39404f)}
+  for(const a of u.armas)a.visible=!zumbi&&e.g.children[4].visible;
+}
+function tocar(u,nome){
+  const a=u.acoes[nome];if(!a||u.atual===a)return;
+  a.reset();if(nome==='Death'){a.setLoop(THREE.LoopOnce);a.clampWhenFinished=true;a.timeScale=a.getClip().duration/.8}
+  if(u.atual)a.crossFadeFrom(u.atual,.15,false);a.play();u.atual=a;
+}
 // bonecos arredondados. A ordem das peças importa: 0 tronco, 1 cabeça, 2-3 pernas, 4 arma, 5-6 braços, 7 capacete
 const suave=c=>new THREE.MeshLambertMaterial({color:c});
 const G={
@@ -550,6 +617,7 @@ function soldier(camp,dx,dz,shirt,cover){
   }
   const cap=peca(G.capacete,M.colete,0,1.77,0,g);peca(G.aba,M.colete,0,-.01,0,cap);
   scene.add(shade(g));
+  if(MOD.soldado&&MOD.inimigo)g.traverse(o=>o.layers.set(31)); // esconde o boneco antigo, que continua guardando as cores
   return {g,camp,cover,home:{x:camp.x+dx,z:camp.z+dz}};
 }
 // pernas balançam conforme a distância andada
@@ -557,6 +625,12 @@ function passos(dt){
   for(const e of enemies){
     if(!e.g.visible)continue;
     const d=Math.hypot(e.x-(e.px??e.x),e.z-(e.pz??e.z));e.px=e.x;e.pz=e.z;
+    if(MOD.soldado&&MOD.inimigo){
+      vestir(e);const u=e.u,z=!e.g.children[7].visible,vel=d<2?d/Math.max(dt,.001):0;e.vel=(e.vel||0)*.8+vel*.2;
+      const baixo=e.g.scale.y<.9;u.m.scale.y=.92/e.g.scale.y;
+      tocar(u,e.hp<=0?'Death':z?(Math.hypot(P.x-e.x,P.z-e.z)<1.8?'Punch':e.vel>2.6?'Run':e.vel>.3?'Walk':'Idle'):baixo?'Duck':e.vel>2.6?'Run_Gun':e.vel>.3?'Walk_Shoot':'Idle_Shoot');
+      u.mix.update(dt);continue;
+    }
     const andou=e.hp>0&&d>.002&&d<2;e.walk=andou?(e.walk||0)+d*3.4:0;
     const a=andou?Math.sin(e.walk)*Math.min(.75,d/dt*.24):0,k=e.g.children;
     k[2].rotation.x+=(a-k[2].rotation.x)*.5;k[3].rotation.x+=(-a-k[3].rotation.x)*.5;
@@ -599,7 +673,7 @@ function fx(dt){
   }
   boom.intensity=Math.max(0,boom.intensity-dt*600);
   for(const e of enemies)if(e.die>0&&e.hp<=0){
-    e.die-=dt;e.g.rotation.x=-Math.min(1,(.9-e.die)*3)*1.5;
+    e.die-=dt;if(!e.u)e.g.rotation.x=-Math.min(1,(.9-e.die)*3)*1.5;
     if(e.die<=0){e.g.visible=false;e.g.rotation.x=0}
   }
 }
@@ -673,6 +747,11 @@ for(const id in WEAPONS){
   const m=models[id]=gunModel(id);gun.add(m);
   m.traverse(o=>{if(o.isMesh){const c=o.material.color;o.material=new THREE.MeshPhongMaterial({color:c,shininess:45,specular:0x555555})}});
   const longa=id!=='pistol';
+  if(MOD[id]){
+    for(const o of m.children)o.layers.set(31);
+    const a=MOD[id].scene.clone();a.rotation.y=-Math.PI/2;a.scale.setScalar({rifle:.5,pistol:.36,smg:.42,shotgun:.45,sniper:.46}[id]);a.position.set(0,-.06,0);
+    a.traverse(o=>{if(o.isMesh){const c=o.material.color;o.material=new THREE.MeshPhongMaterial({color:c,shininess:45,specular:0x555555})}});m.add(a);
+  }
   for(const [x,y,z,bx,by,bz] of [[0,-.1,.04,.16,-.3,.34],longa?[-.02,-.07,-.26,-.28,-.28,.14]:[-.03,-.1,.05,-.22,-.3,.3]]){
     peca(G.mao,M.pele,x,y,z,m).scale.setScalar(.6);
     const de=new THREE.Vector3(x,y,z),dir=new THREE.Vector3(bx,by,bz).sub(de),b=peca(manga,M.colete,0,0,0,m);
@@ -1145,7 +1224,7 @@ function route(from,to){
   }
   return to;
 }
-const ZONES={iate:[33,-31],desert:[38,-38],vila:[36,-36],neve:[38,-34]};
+const ZONES={porto:[58,-58],iate:[33,-31],desert:[38,-38],vila:[36,-36],neve:[38,-34]};
 const spawnZone=t=>[0,ZONES[opt.map][t==='a'?0:1]];
 function safeSpot(team){
   const [cx,cz]=spawnZone(team);
