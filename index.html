@@ -166,6 +166,7 @@ const $=id=>document.getElementById(id);
 
 const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.08;
 document.body.prepend(renderer.domElement);
 const scene=new THREE.Scene();
 scene.background=new THREE.Color(0xf0c999);
@@ -193,6 +194,7 @@ const sky=new THREE.Mesh(new THREE.SphereGeometry(320,24,16),new THREE.ShaderMat
     c=mix(c,mix(hor,vec3(1.),.75*dia+.08),smoothstep(.52,.78,k)*smoothstep(.02,.22,y)*.85);
     float s=max(dot(v,sunDir),0.);c+=vec3(1.,.85,.6)*(pow(s,600.)*1.4+pow(s,12.)*.22)*dia;
     gl_FragColor=vec4(c,1.);
+    #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }`}));
 sky.frustumCulled=false;sky.renderOrder=-1;scene.add(sky);
@@ -208,7 +210,7 @@ function detail(mat,attr,fixed=0){
       #endif
       wp=(modelMatrix*q).xyz;vp=${attr?'pat':fixed.toFixed(1)};`);
     s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
-      varying vec3 wp;varying float vp;
+      varying vec3 wp;varying float vp;float hgt=0.;
       float dr(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       float dn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(dr(i),dr(i+vec2(1,0)),f.x),mix(dr(i+vec2(0,1)),dr(i+1.),f.x),f.y);}`)
       .replace('#include <color_fragment>',`#include <color_fragment>
@@ -216,12 +218,15 @@ function detail(mat,attr,fixed=0){
        vec2 uv=nw.y>.6?wp.xz:(nw.x>nw.z?wp.zy:wp.xy);
        float far=clamp(length(wp-cameraPosition)/45.,0.,1.);
        float k=dn(uv*.35)*.5+dn(uv*2.2)*.3+mix(dn(uv*9.),.5,far)*.2;
-       float m=.8+.4*k;
+       float m=.8+.4*k;hgt=(dn(uv*2.2)*.035+dn(uv*11.)*.012)*(1.-far);
        if(vp>.5&&vp<1.5&&nw.y<.6){vec2 b=uv*vec2(1.6,3.4);b.x+=.5*mod(floor(b.y),2.);vec2 f=fract(b);
-         m*=mix(step(.06,f.x)*step(.12,f.y)*(.9+.2*dr(floor(b)))+(1.-step(.06,f.x)*step(.12,f.y))*.68,1.,far*.7);}
-       else if(vp>1.5&&vp<2.5){float pl=uv.y*3.2;m*=(.86+.28*dr(vec2(floor(pl),3.)))*(fract(pl)<.08?.6:1.)*(.92+.16*dn(uv*vec2(2.,22.)));}
-       else if(vp>2.5){m*=1.+.22*sin(uv.x*22.)*(1.-far);}
-       diffuseColor.rgb*=m;}`);
+         hgt+=.035*smoothstep(0.,.1,f.x)*smoothstep(0.,.18,f.y)*(1.-far);m*=mix(step(.06,f.x)*step(.12,f.y)*(.9+.2*dr(floor(b)))+(1.-step(.06,f.x)*step(.12,f.y))*.68,1.,far*.7);}
+       else if(vp>1.5&&vp<2.5){float pl=uv.y*3.2;hgt+=.025*smoothstep(0.,.14,fract(pl))*(1.-far);m*=(.86+.28*dr(vec2(floor(pl),3.)))*(fract(pl)<.08?.6:1.)*(.92+.16*dn(uv*vec2(2.,22.)));}
+       else if(vp>2.5){m*=1.+.12*sin(uv.x*22.)*(1.-far);hgt+=.04*sin(uv.x*22.)*(1.-far);m*=1.-.28*smoothstep(.62,.9,dn(uv*vec2(5.,.9)))*(1.-far);}
+       diffuseColor.rgb*=m;}`)
+      .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+      {vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),r1=cross(sy,normal),r2=cross(normal,sx);float det=dot(sx,r1);
+       normal=normalize(abs(det)*normal-sign(det)*(dFdx(hgt)*r1+dFdy(hgt)*r2));}`);
   };
   mat.customProgramCacheKey=()=>'det'+(attr?'a':fixed);
   return mat;
@@ -536,7 +541,11 @@ function bake(group){
     v.setFromMatrixPosition(m.matrixWorld);const key=Math.floor(v.x/48)+','+Math.floor(v.z/48);
     let c=chunks.get(key);if(!c)chunks.set(key,c={pos:[],col:[],pat:[]});
     const a=g.attributes.position.array,col=m.material.color,pat=m.userData.pat||0;
-    for(let i=0;i<a.length;i+=3){c.pos.push(a[i],a[i+1],a[i+2]);c.col.push(col.r,col.g,col.b);c.pat.push(pat)}
+    const A=new THREE.Vector3(),B=new THREE.Vector3(),C=new THREE.Vector3();
+    for(let i=0;i<a.length;i+=9){
+      A.fromArray(a,i);B.fromArray(a,i+3).sub(A);C.fromArray(a,i+6).sub(A);const deitada=Math.abs(B.cross(C).normalize().y)>.6;
+      for(let j=i;j<i+9;j+=3){const s=deitada?1:.62+.38*Math.max(0,Math.min(1,(a[j+1]-height(a[j],a[j+2]))/1.6));c.pos.push(a[j],a[j+1],a[j+2]);c.col.push(col.r*s,col.g*s,col.b*s);c.pat.push(pat)}
+    }
     g.dispose();used.push(m);
   });
   for(const m of used){m.removeFromParent();m.geometry.dispose();m.material.dispose()}
@@ -1439,7 +1448,7 @@ $('oMusic').onclick=()=>{opt.music=!opt.music;saveOpt();show('sOpt');$('oMusic')
 const sizeButtons=()=>document.body.style.setProperty('--bs',opt.size);
 $('oAuto').onclick=()=>{opt.auto=!opt.auto;saveOpt();show('sOpt');$('oAuto').focus()};
 placeAll();
-const quality=()=>{const hi=opt.gfx!=='leve';sun.castShadow=hi;renderer.setPixelRatio(Math.min(devicePixelRatio,hi?1.5:1.1));resize();$('oGfx').textContent=`Gráficos: ${hi?'altos':'leves'}`};
+const quality=()=>{const hi=opt.gfx!=='leve';sun.castShadow=hi;renderer.setPixelRatio(Math.min(devicePixelRatio,hi?1.75:1.1));resize();$('oGfx').textContent=`Gráficos: ${hi?'altos':'leves'}`};
 quality();
 $('oGfx').onclick=()=>{opt.gfx=opt.gfx==='leve'?'alto':'leve';saveOpt();quality();$('oGfx').focus()};
 $('oSize').onclick=()=>{opt.size={.85:1,1:1.15,1.15:.85}[opt.size]??1;saveOpt();show('sOpt');$('oSize').focus()};
