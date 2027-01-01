@@ -36,6 +36,13 @@ canvas{display:block}
 .tb.on{background:#f2a33acc;color:#1b1200}
 .touch .tb{display:block}
 .touch .tb[hidden]{display:none}
+#editor{position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:20;background:#0b1620f0;border:1px solid #fff5;border-radius:10px;padding:8px;text-align:center;font:600 13px system-ui;color:#fff;white-space:nowrap}
+#editor[hidden]{display:none}
+#editor div{display:flex;gap:6px;margin-top:6px}
+#editor button{min-height:34px;padding:0 10px;font:700 13px system-ui;border:1.5px solid #fff6;border-radius:8px;background:#0007;color:#fff}
+body.edit #menu,body.edit .hud{visibility:hidden}
+body.edit .tb,body.edit .tb[hidden]{display:block!important;visibility:visible!important;touch-action:none}
+body.edit .tb.sel{outline:3px solid #f2a33a;outline-offset:2px}
 .touch #status{left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top));bottom:auto;font-size:17px;white-space:nowrap}
 .touch #goal{left:calc(12px + env(safe-area-inset-left));max-width:calc(50% - 140px);font-size:13px}
 .stick{position:fixed;width:110px;height:110px;margin:-55px;border-radius:50%;border:2px solid #fff6;pointer-events:none;display:none}
@@ -79,6 +86,10 @@ body.inhome #mute{top:auto;bottom:4px;z-index:2}
 <div id="mute" class="hud" hidden>🔇 Toque na tela uma vez para ligar o som</div>
 <div id="status" class="hud"></div>
 <div id="base" class="stick"></div><div id="knob" class="stick"></div>
+<div id="editor" hidden>
+  <p id="edName">Arraste um botão para mover</p>
+  <div><button id="edMinus">Menor</button><button id="edPlus">Maior</button><button id="edReset">Padrão</button><button id="edDone">Pronto</button></div>
+</div>
 <div id="turn" class="hud">Vire o celular na horizontal</div>
 <button class="tb r" id="bFire" aria-label="Atirar" style="--b:101px;--d:68px;--x:93px"><svg viewBox="0 0 24 24"><path d="M9 21h6v-9c0-4-1.5-7-3-9-1.500 2-3 5-3 9z"/><path d="M9 17h6"/></svg></button>
 <button class="tb" id="bFire2" aria-label="Atirar (esquerda)" style="--b:170px;--d:58px"><svg viewBox="0 0 24 24"><path d="M9 21h6v-9c0-4-1.5-7-3-9-1.500 2-3 5-3 9z"/><path d="M9 17h6"/></svg></button>
@@ -124,6 +135,7 @@ body.inhome #mute{top:auto;bottom:4px;z-index:2}
     <button id="oAim"></button>
     <button id="oAuto"></button>
     <button id="oSize"></button>
+    <button id="oEdit" class="only-touch">Editar botões</button>
     <button data-go="sMain">Voltar</button>
   </section>
 </div>
@@ -652,6 +664,53 @@ for(const ev of ['pointerup','pointercancel','lostpointercapture'])$('bAim').add
 $('bPause').addEventListener('pointerdown',e=>{e.preventDefault();pause()});
 if(matchMedia('(pointer:coarse)').matches)document.body.classList.add('touch');
 
+// ===== editor de botões (toque) =====
+const EDIT={bFire:'Tiro (direita)',bFire2:'Tiro (esquerda)',bAim:'Mira',bJump:'Pular',bCrouch:'Agachar',bReload:'Recarregar',bNade:'Granada',bKnife:'Faca',bSwap:'Trocar arma',bUse:'Usar'};
+let sel=null,drag=null;
+function place(id){
+  const s=$(id).style,c=opt.layout?.[id];
+  for(const k of ['left','top','right','bottom','transform'])s.removeProperty(k);
+  if(!c)return;
+  s.left=c.x*100+'%';s.top=c.y*100+'%';s.right=s.bottom='auto';s.transform=`translate(-50%,-50%) scale(${c.s})`;
+}
+const placeAll=()=>Object.keys(EDIT).forEach(place);
+function custom(id){
+  opt.layout=opt.layout||{};
+  if(!opt.layout[id]){const r=$(id).getBoundingClientRect();opt.layout[id]={x:(r.x+r.width/2)/innerWidth,y:(r.y+r.height/2)/innerHeight,s:1}}
+  return opt.layout[id];
+}
+function choose(id){
+  sel=id;for(const k in EDIT)$(k).classList.toggle('sel',k===id);
+  $('edName').textContent=id?`${EDIT[id]} · ${Math.round((opt.layout?.[id]?.s??1)*100)}%`:'Arraste um botão para mover';
+}
+function editing(on){
+  document.body.classList.toggle('edit',on);$('editor').hidden=!on;drag=null;choose(null);release();
+}
+function grow(d){
+  if(!sel)return;
+  const c=custom(sel);c.s=Math.round(Math.max(.6,Math.min(1.6,c.s+d))*10)/10;place(sel);choose(sel);saveOpt();
+}
+// captura antes do jogo: no editor o botão só é arrastado, não age
+addEventListener('pointerdown',e=>{
+  if(!document.body.classList.contains('edit')||e.target.closest('#editor'))return;
+  e.preventDefault();e.stopImmediatePropagation();
+  const b=e.target.closest('.tb');if(!b||!EDIT[b.id])return;
+  const r=b.getBoundingClientRect();drag={id:b.id,p:e.pointerId,dx:e.clientX-r.x-r.width/2,dy:e.clientY-r.y-r.height/2};choose(b.id);
+},true);
+addEventListener('pointermove',e=>{
+  if(!drag||e.pointerId!==drag.p)return;
+  const c=custom(drag.id),m=24;
+  c.x=Math.max(m,Math.min(innerWidth-m,e.clientX-drag.dx))/innerWidth;
+  const q=$('editor').getBoundingClientRect(),x=c.x*innerWidth,top=x>q.left-m&&x<q.right+m?q.bottom+m:m; // não esconder botão atrás do painel
+  c.y=Math.max(top,Math.min(innerHeight-m,e.clientY-drag.dy))/innerHeight;
+  place(drag.id);
+},true);
+for(const ev of ['pointerup','pointercancel'])addEventListener(ev,e=>{if(drag&&e.pointerId===drag.p){drag=null;saveOpt()}},true);
+$('edMinus').onclick=()=>grow(-.1);$('edPlus').onclick=()=>grow(.1);
+$('edReset').onclick=()=>{delete opt.layout;placeAll();choose(null);saveOpt()};
+$('edDone').onclick=()=>{editing(false);saveOpt()};
+$('oEdit').onclick=()=>editing(true);
+
 let padBlocked=false,prevStart=false;
 function readPad(){
   if(!navigator.getGamepads||padBlocked)return null;
@@ -914,6 +973,7 @@ $('oSound').onclick=()=>{opt.sound=!opt.sound;saveOpt();show('sOpt');$('oSound')
 $('oMusic').onclick=()=>{opt.music=!opt.music;saveOpt();show('sOpt');$('oMusic').focus()};
 const sizeButtons=()=>document.body.style.setProperty('--bs',opt.size);
 $('oAuto').onclick=()=>{opt.auto=!opt.auto;saveOpt();show('sOpt');$('oAuto').focus()};
+placeAll();
 $('oSize').onclick=()=>{opt.size={.85:1,1:1.15,1.15:.85}[opt.size]??1;saveOpt();show('sOpt');$('oSize').focus()};
 $('quit').onclick=backHome;
 $('oMap').onclick=()=>{const l=Object.keys(MAPS);opt.map=l[(l.indexOf(opt.map)+1)%l.length];saveOpt();mode='waves';reset(ck);$('msg').textContent='';show();$('oMap').focus()};
@@ -1228,7 +1288,7 @@ function boot(saved){
     if(wind)wind.gain.value=opt.sound&&running?(map===MAPS.neve?.12:.05):0;
     music(home?'menu':!running?null:mode==='zombie'?'zombie':enemies.some(e=>e.hp>0&&e.alert&&Math.hypot(e.x-P.x,e.z-P.z)<38)?'combat':'calm');
     if(running||home)fx(dt);
-    snow(dt);hud();renderer.render(scene,camera);
+    if(running&&!$('editor').hidden)editing(false);snow(dt);hud();renderer.render(scene,camera);
   });
 }
 window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data??{});
