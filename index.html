@@ -58,7 +58,7 @@ body:not(.touch) .only-desk{display:block}
 <button class="tb" id="bPause" style="right:12px;top:34px;width:44px;height:44px">❚❚</button>
 <div id="menu">
   <h1>Ilha FPS</h1>
-  <p id="sub">Modo ondas: sobreviva nas ruínas do deserto. Cada onda traz mais inimigos.</p>
+  <p id="sub">Modo ondas: sobreviva nas ruínas. Atire nos barris vermelhos; as caixas quebram.</p>
   <p><b>Controle:</b> analógicos andam e olham · R2 atira · L2 mira · ✕/A pula · ○/B agacha · ▢/X recarrega · △/Y troca de arma · L1 ou L3 corre · Options pausa</p>
   <p class="only-touch"><b>Na tela:</b> arraste à esquerda para andar (até o fim para correr) e à direita para olhar. Dá para arrastar em cima do botão TIRO para mirar enquanto atira.</p>
   <p class="only-desk"><b>Teclado e mouse:</b> WASD anda · mouse olha · clique atira · botão direito mira · Espaço pula · C agacha · R recarrega · Q troca · Shift corre · Esc pausa</p>
@@ -140,8 +140,8 @@ function box(w,h,d,c,x,y,z,parent=scene){const m=new THREE.Mesh(new THREE.BoxGeo
 function wall(x,z,tall){const y=height(x,z);box(1.8,tall,1.8,0xc9a57a,x,y+tall/2,z);solids.push({x,z,r:1,top:y+tall})}
 for(const [x,z,t] of [[-6,-6,3.2],[-4.2,-6,2.2],[-6,-4.2,1.4],[6,-6,2.6],[6,-4.2,1.2],[-6,6,1.8],[6,6,3],[4.2,6,1.6]])wall(x,z,t);
 const covers=[[0,-11],[8,-9],[12,0],[8,10],[0,13],[-9,9],[-13,0],[-10,-10]].map(([x,z])=>{
-  const y=height(x,z);box(1.6,1.35,1.6,0x8a6034,x,y+.67,z);
-  const c={x,z,r:1,top:y+1.35};solids.push(c);return c;
+  const y=height(x,z),m=box(1.6,1.35,1.6,0x8a6034,x,y+.67,z);
+  const c={x,z,r:1,top:y+1.35,m,hp:8};solids.push(c);return c;
 });
 
 // inimigos
@@ -152,9 +152,56 @@ function soldier(camp,dx,dz,shirt,cover){
   scene.add(g);
   return {g,camp,cover,home:{x:camp.x+dx,z:camp.z+dz}};
 }
+// barris explosivos
+const barrels=[[3,-14],[14,5],[-4,11],[-15,-3],[9,14],[-12,-14],[18,-12],[-22,12]].map(([x,z])=>{
+  const y=height(x,z),m=new THREE.Mesh(new THREE.CylinderGeometry(.5,.5,1.2,10),lam(0xc0281c));m.position.set(x,y+.6,z);
+  const band=new THREE.Mesh(new THREE.CylinderGeometry(.52,.52,.16,10),lam(0xf2c12e));m.add(band);scene.add(m);
+  const c={x,z,r:.55,top:y+1.2,m,barrel:true,hp:1};solids.push(c);return c;
+});
+
+// partículas (lascas, faíscas e fogo)
+const bitGeo=new THREE.BoxGeometry(.12,.12,.12),bits=[];
+for(let i=0;i<90;i++){const m=new THREE.Mesh(bitGeo,new THREE.MeshBasicMaterial());m.visible=false;scene.add(m);bits.push({m,life:0,v:new THREE.Vector3()})}
+let nextBit=0,shake=0;
+function burst(pos,color,n,speed,size=1){
+  for(let i=0;i<n;i++){
+    const b=bits[nextBit++%bits.length];b.life=.35+Math.random()*.4;b.m.visible=true;b.m.position.copy(pos);b.m.material.color.set(color);
+    b.m.scale.setScalar(size*(.5+Math.random()));b.v.set(Math.random()-.5,Math.random()*.8,Math.random()-.5).multiplyScalar(speed);
+  }
+}
+const muzzle=new THREE.PointLight(0xffc060,0,14);muzzle.position.set(.2,-.1,-1.2);camera.add(muzzle);
+
+function drop_(c){const i=solids.indexOf(c);if(i>=0)solids.splice(i,1);c.m.visible=false}
+function breakCrate(c,dmg){
+  if(c.hp<=0)return;
+  c.hp-=dmg;
+  if(c.hp>0){c.m.scale.setScalar(.85+.15*c.hp/8);return}
+  burst(c.m.position,0x8a6034,18,8,2);drop_(c);beep(90,.25,'sawtooth',.1);
+  for(const e of enemies)if(e.cover===c)e.cover=null;
+}
+function explode(b){
+  if(b.hp<=0)return;
+  b.hp=0;drop_(b);
+  const p=b.m.position;
+  burst(p,0xff8a1e,28,13,3);burst(p,0xffd54a,16,9,2);burst(p,0x333333,12,5,3);
+  noise(.7,.4,500);beep(70,.6,'sawtooth',.2);
+  const near=o=>Math.hypot(o.x-b.x,o.z-b.z);
+  shake=Math.max(shake,Math.max(0,1-near(P)/25));
+  for(const e of enemies)if(e.hp>0&&near(e)<5.5){e.hp-=6;if(e.hp<=0)e.g.visible=false}
+  if(near(P)<4.5){P.hp-=Math.round(35*(1-near(P)/6));$('hurt').style.opacity=1;setTimeout(()=>$('hurt').style.opacity=0,220)}
+  for(const c of covers)if(near(c)<4.5)breakCrate(c,8);
+  for(const o of barrels)if(o.hp>0&&near(o)<5.5)setTimeout(()=>{if(running)explode(o)},120);
+}
+function restore(){
+  for(const c of [...covers,...barrels]){
+    if(c.hp<=0)solids.push(c);
+    c.hp=c.barrel?1:8;c.m.visible=true;c.m.scale.setScalar(1);
+  }
+}
+
 const MAX=16;
 const enemies=Array.from({length:MAX},(_,i)=>soldier({x:0,z:0},0,0,i%3?0x2f3f6b:0x7a2430,i%3?null:covers[(i/3|0)%covers.length]));
-enemies.forEach((e,i)=>e.side=i%2?1:-1);
+enemies.forEach((e,i)=>{e.side=i%2?1:-1;e.base=e.cover});
 
 // itens
 const pickups=[[0,-3,'vida'],[3,2,'bala'],[-18,16,'bala'],[24,8,'vida'],[-30,-26,'bala'],[34,-30,'vida']].map(([x,z,type])=>{
@@ -182,6 +229,13 @@ function beep(f,d,type='square',v=.06){
   o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d);
 }
 
+function noise(d,v,f){
+  if(!ac)return;const n=ac.sampleRate*d|0,buf=ac.createBuffer(1,n,ac.sampleRate),a=buf.getChannelData(0);
+  for(let i=0;i<n;i++)a[i]=(Math.random()*2-1)*(1-i/n)**2;
+  const src=ac.createBufferSource(),fl=ac.createBiquadFilter(),g=ac.createGain();src.buffer=buf;fl.type='lowpass';fl.frequency.value=f;g.gain.value=v;
+  src.connect(fl).connect(g).connect(ac.destination);src.start();
+}
+
 // estado
 let P,running=false,over=false,msgT=0;
 // checkpoint no início de cada onda e recorde, salvos neste aparelho
@@ -197,11 +251,11 @@ function reset(saved){
   startWave(saved?.wave||1);
 }
 function startWave(n){
-  wave=n;pause2=0;
+  wave=n;pause2=0;restore();
   setCk({wave:n,has:P.has,res:Math.max(P.res,48),sr:Math.max(P.sr,18)});
   const count=Math.min(3+2*n,MAX);
   enemies.forEach((e,i)=>{
-    e.hp=i<count?(n>6?4:3):0;e.g.visible=e.hp>0;e.g.scale.y=1;e.peek=false;e.t=Math.random()*2;e.cool=1.5+Math.random();
+    e.cover=e.base;e.hp=i<count?(n>6?4:3):0;e.g.visible=e.hp>0;e.g.scale.y=1;e.peek=false;e.t=Math.random()*2;e.cool=1.5+Math.random();
     if(!e.hp)return;
     for(let k=0;k<60;k++){
       const a=Math.random()*Math.PI*2,d=38+Math.random()*20;e.x=Math.cos(a)*d;e.z=Math.sin(a)*d;
@@ -288,17 +342,20 @@ function blocked(x,z){
 }
 function move(o,dx,dz2){if(!blocked(o.x+dx,o.z))o.x+=dx;if(!blocked(o.x,o.z+dz2))o.z+=dz2}
 // distância até o primeiro obstáculo no raio
+let lastSolid=null;
 function wallDist(o,d,max){
+  lastSolid=null;
   for(let t=.6;t<max;t+=.4){
     const x=o.x+d.x*t,y=o.y+d.y*t,z=o.z+d.z*t;
-    if(y<height(x,z))return t;
-    for(const s of solids)if(y<s.top&&Math.abs(s.x-x)<3&&Math.abs(s.z-z)<3&&(x-s.x)**2+(z-s.z)**2<s.r*s.r)return t;
+    if(y<height(x,z)){lastSolid=null;return t}
+    for(const s of solids)if(y<s.top&&Math.abs(s.x-x)<3&&Math.abs(s.z-z)<3&&(x-s.x)**2+(z-s.z)**2<s.r*s.r){lastSolid=s;return t}
   }
   return max;
 }
 function trace(d,range){
   const ray=new THREE.Ray(camera.position,d),v=new THREE.Vector3();
   let best=null,bd=wallDist(camera.position,d,range),head=false;
+  const solid=lastSolid,wd=bd;
   for(const e of enemies){
     if(e.hp<=0)continue;
     for(const [y,r,h] of [[1.75,.33,true],[1.05,.55,false],[.4,.4,false]]){
@@ -307,29 +364,31 @@ function trace(d,range){
       if(t>0&&t<bd&&ray.distanceSqToPoint(v)<r*r){best=e;bd=t;head=h}
     }
   }
-  return {e:best,head};
+  return {e:best,head,solid:best?null:solid,point:bd<range||wd<range?camera.position.clone().addScaledVector(d,bd):null};
 }
 function shoot(ads){
   const shot=P.gun===1;
   if((shot?P.sm:P.mag)<=0){reload();return}
   if(shot)P.sm--;else P.mag--;
-  P.cool=shot?.8:.22;P.kick=shot?1.8:1;beep(shot?110:220,shot?.3:.12,'square',shot?.1:.06);
+  P.cool=shot?.8:.22;P.kick=shot?1.8:1;beep(shot?90:160,shot?.3:.14,'square',shot?.12:.07);noise(shot?.35:.14,shot?.35:.2,shot?1400:2600);
+  shake=Math.max(shake,shot?.45:.14);
   const spread=shot?(ads?.09:.13):(ads?0:crouch?.012:.03);
   let hit=false;
   for(let i=0;i<(shot?8:1);i++){
     const d=new THREE.Vector3(0,0,-1).applyEuler(camera.rotation);
     d.x+=(Math.random()-.5)*spread;d.y+=(Math.random()-.5)*spread;d.z+=shot?(Math.random()-.5)*spread:0;d.normalize();
-    const {e,head}=trace(d,shot?28:90);
-    if(!e)continue;
+    const {e,head,solid,point}=trace(d,shot?28:90);
+    if(!e){
+      if(solid?.barrel)explode(solid);
+      else if(solid?.m){burst(point,0xb98a50,3,4);breakCrate(solid,1)}
+      else if(point)burst(point,0xe8c888,3,3);
+      continue;
+    }
+    burst(point,0xb01818,4,4);
     hit=true;e.hp-=shot?1:head?3:1;if(e.hp<=0)e.g.visible=false;
   }
   if(!hit)return;
   $('cross').classList.add('hit');setTimeout(()=>$('cross').classList.remove('hit'),110);beep(900,.07,'triangle');
-  if(enemies.every(e=>e.hp<=0)){
-    if(wave>best){best=wave;try{localStorage.setItem('duna-best',best)}catch{}}
-    pause2=6;say(`Onda ${wave} vencida!`,3);
-    P.hp=Math.min(100,P.hp+35);P.res+=36;P.sr+=8;pickups.forEach(p=>{p.wait=0;p.m.visible=true});
-  }
 }
 function reload(){
   const shot=P.gun===1;
@@ -372,7 +431,12 @@ function step(dt,pad){
   if(!P.has&&Math.hypot(drop.position.x-P.x,drop.position.z-P.z)<1.6){P.has=true;P.gun=1;P.rel=0;beep(600,.2,'sine');say('Espingarda! Troque com △/Y, Q ou TROCAR.',4)}
   if(b(2)||keys.KeyR||touch.reload)reload();
   if((b(7)||keys.KeyF||touch.fire)&&P.cool<=0&&P.rel<=0)shoot(ads);
-  gun.position.set(ads?0:.22,(ads?-.12:-.2)-(P.rel>0?.2:0),-.5+P.kick*.07);flash.visible=P.kick>.6;
+  gun.position.set(ads?0:.22,(ads?-.12:-.2)-(P.rel>0?.2:0),-.5+P.kick*.11);gun.rotation.x=P.kick*.09;
+  flash.visible=P.kick>.6;flash.scale.setScalar(flash.visible?.8+Math.random()*.7:1);flash.rotation.z=Math.random()*3;muzzle.intensity=flash.visible?12:0;
+  // coice e tremor mexem só na imagem, a mira volta sozinha
+  camera.rotation.x+=P.kick*.012+(Math.random()-.5)*shake*.04;camera.rotation.y+=(Math.random()-.5)*shake*.04;
+  shake=Math.max(0,shake-dt*2.5);
+  for(const o of bits)if(o.life>0){o.life-=dt;o.v.y-=16*dt;o.m.position.addScaledVector(o.v,dt);o.m.visible=o.life>0}
 
   for(const e of enemies){
     if(e.hp<=0)continue;
@@ -412,7 +476,11 @@ function step(dt,pad){
       p.wait=45;p.m.visible=false;beep(600,.15,'sine');say(p.type==='vida'?'Vida recuperada':'+24 balas');
     }
   }
-  if(pause2>0&&(pause2-=dt)<=0)startWave(wave+1);
+  if(!over&&pause2<=0&&P.hp>0&&enemies.every(e=>e.hp<=0)){
+    if(wave>best){best=wave;try{localStorage.setItem('duna-best',best)}catch{}}
+    pause2=6;say(`Onda ${wave} vencida!`,3);
+    P.hp=Math.min(100,P.hp+35);P.res+=36;P.sr+=8;pickups.forEach(p=>{p.wait=0;p.m.visible=true});
+  }else if(pause2>0&&(pause2-=dt)<=0)startWave(wave+1);
   if(P.hp<=0&&!over){P.hp=0;over=true;say(`Você caiu na onda ${wave}. Recorde: ${best} vencida(s).`,99);pause()}
 }
 

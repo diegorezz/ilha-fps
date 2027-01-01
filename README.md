@@ -8,7 +8,7 @@ Jogo de tiro em primeira pessoa que roda no navegador, feito para celular e comp
 
 ## O jogo
 
-Modo ondas em um deserto low-poly: sobreviva nas ruínas enquanto cada onda traz mais inimigos. Há rifle, espingarda, agachar, cobertura, checkpoint por onda e recorde salvo no aparelho.
+Modo ondas em um deserto low-poly: sobreviva nas ruínas enquanto cada onda traz mais inimigos. Há rifle, espingarda, barris explosivos, caixas quebráveis, agachar, cobertura, checkpoint por onda e recorde salvo no aparelho.
 
 ## Controles
 
